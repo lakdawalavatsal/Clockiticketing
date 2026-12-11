@@ -415,5 +415,61 @@ describe('Events API', () => {
         ],
       });
     });
+
+    it('returns 200 with only upcoming events matching the venue query (case-insensitive partial match)', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 1, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const arenaDateTime = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const hallDateTime = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+
+      const insertEvent = db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      const arenaInsert = insertEvent.run(
+        'EVT-ARENA',
+        'Summer Rock Concert',
+        'Main Arena',
+        'concert',
+        arenaDateTime,
+        75,
+        150
+      );
+
+      insertEvent.run(
+        'EVT-HALL',
+        'Classical Night',
+        'City Hall',
+        'concert',
+        hallDateTime,
+        90,
+        100
+      );
+
+      const response = await request(app)
+        .get('/api/events/search?venue=arena')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        events: [
+          {
+            id: Number(arenaInsert.lastInsertRowid),
+            eventCode: 'EVT-ARENA',
+            name: 'Summer Rock Concert',
+            venue: 'Main Arena',
+            category: 'concert',
+            dateTime: arenaDateTime,
+            ticketPrice: 75,
+            seatsAvailable: 150,
+          },
+        ],
+      });
+    });
   });
 });
