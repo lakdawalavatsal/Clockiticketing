@@ -480,4 +480,83 @@ describe('Bookings API', () => {
       expect(response.body).toEqual({ error: 'Authentication required' });
     });
   });
+
+  describe('POST /api/bookings/:id/cancel', () => {
+    it('cancels the owner confirmed booking before the event starts, restores seats, and returns 200', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+
+      const userInsert = db
+        .prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
+        .run('Alice', 'alice@example.com', 'hash-a', 'user');
+      const userId = Number(userInsert.lastInsertRowid);
+      const aliceToken = jwt.sign({ userId, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const futureDateTime = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const eventInsert = db
+        .prepare(
+          `INSERT INTO events (
+            event_code, name, venue, category, date_time, ticket_price, seats_available
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          'EVT-CANCEL-1',
+          'Upcoming Show',
+          'Main Arena',
+          'concert',
+          futureDateTime,
+          75,
+          7
+        );
+      const eventId = Number(eventInsert.lastInsertRowid);
+
+      const bookingInsert = db
+        .prepare(
+          `INSERT INTO bookings (
+            user_id, event_id, tickets, unit_price, total_price, status, booked_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(userId, eventId, 3, 75, 225, 'confirmed', '2026-12-11T10:00:00.000Z');
+      const bookingId = Number(bookingInsert.lastInsertRowid);
+
+      const response = await request(app)
+        .post(`/api/bookings/${bookingId}/cancel`)
+        .set('Authorization', `Bearer ${aliceToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        booking: {
+          id: bookingId,
+          userId,
+          eventId,
+          tickets: 3,
+          unitPrice: 75,
+          totalPrice: 225,
+          status: 'cancelled',
+          bookedAt: '2026-12-11T10:00:00.000Z',
+        },
+        event: {
+          id: eventId,
+          eventCode: 'EVT-CANCEL-1',
+          name: 'Upcoming Show',
+          venue: 'Main Arena',
+          category: 'concert',
+          dateTime: futureDateTime,
+          ticketPrice: 75,
+          seatsAvailable: 10,
+        },
+      });
+
+      const bookingRow = db
+        .prepare('SELECT status FROM bookings WHERE id = ?')
+        .get(bookingId) as { status: string } | undefined;
+      expect(bookingRow).toEqual({ status: 'cancelled' });
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number } | undefined;
+      expect(eventRow).toEqual({ seats_available: 10 });
+    });
+  });
 });
