@@ -590,6 +590,92 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
     });
   });
 
+  app.post('/api/bookings/:id/cancel', authenticate, (req, res) => {
+    const bookingId = parsePositiveIntegerId(req.params.id);
+    if (bookingId === null) {
+      res.status(400).json({ error: 'Invalid booking ID' });
+      return;
+    }
+
+    const userId = req.user!.userId;
+
+    type CancelOutcome =
+      | { status: 200; booking: BookingRow; event: EventRow }
+      | { status: 400 | 403 | 404; error: string };
+
+    const executeCancel = db.transaction((): CancelOutcome => {
+      const booking = db
+        .prepare(
+          `SELECT
+             b.id,
+             b.user_id,
+             b.event_id,
+             b.tickets,
+             b.unit_price,
+             b.total_price,
+             b.status,
+             b.booked_at,
+             e.date_time AS event_date_time
+           FROM bookings b
+           INNER JOIN events e ON e.id = b.event_id
+           WHERE b.id = ?`
+        )
+        .get(bookingId) as (BookingRow & { event_date_time: string }) | undefined;
+
+      if (!booking) {
+        return { status: 404, error: 'Booking not found' };
+      }
+
+      if (booking.user_id !== userId) {
+        return { status: 403, error: 'You can only cancel your own bookings' };
+      }
+
+      if (booking.status !== 'confirmed') {
+        return { status: 400, error: 'Booking is already cancelled' };
+      }
+
+      const nowIso = new Date().toISOString();
+      if (booking.event_date_time <= nowIso) {
+        return { status: 400, error: 'Cannot cancel a booking after the event has started' };
+      }
+
+      const cancelledBooking = db
+        .prepare(
+          `UPDATE bookings
+           SET status = 'cancelled'
+           WHERE id = ? AND user_id = ? AND status = 'confirmed'
+           RETURNING id, user_id, event_id, tickets, unit_price, total_price, status, booked_at`
+        )
+        .get(bookingId, userId) as BookingRow | undefined;
+
+      if (!cancelledBooking) {
+        return { status: 400, error: 'Booking is already cancelled' };
+      }
+
+      const updatedEvent = db
+        .prepare(
+          `UPDATE events
+           SET seats_available = seats_available + ?
+           WHERE id = ?
+           RETURNING id, event_code, name, venue, category, date_time, ticket_price, seats_available`
+        )
+        .get(cancelledBooking.tickets, cancelledBooking.event_id) as EventRow;
+
+      return { status: 200, booking: cancelledBooking, event: updatedEvent };
+    });
+
+    const outcome = executeCancel.immediate();
+    if (outcome.status !== 200) {
+      res.status(outcome.status).json({ error: outcome.error });
+      return;
+    }
+
+    res.status(200).json({
+      booking: toBookingResponse(outcome.booking),
+      event: toEventResponse(outcome.event),
+    });
+  });
+
   app.get('/api/events', authenticate, (_req, res) => {
     const nowIso = new Date().toISOString();
     const rows = db

@@ -558,5 +558,206 @@ describe('Bookings API', () => {
         .get(eventId) as { seats_available: number } | undefined;
       expect(eventRow).toEqual({ seats_available: 10 });
     });
+
+    function seedBooking(options?: {
+      eventCode?: string;
+      eventDateTime?: string;
+      seatsAvailable?: number;
+      tickets?: number;
+      status?: 'confirmed' | 'cancelled';
+    }) {
+      const insertUser = db.prepare(
+        'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)'
+      );
+      const ownerInsert = insertUser.run('Owner User', 'owner@example.com', 'hash-1', 'user');
+      const otherInsert = insertUser.run('Other User', 'other@example.com', 'hash-2', 'user');
+      const ownerId = Number(ownerInsert.lastInsertRowid);
+      const otherId = Number(otherInsert.lastInsertRowid);
+
+      const ownerToken = jwt.sign({ userId: ownerId, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+      const otherToken = jwt.sign({ userId: otherId, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const dateTime =
+        options?.eventDateTime ?? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const seatsAvailable = options?.seatsAvailable ?? 7;
+      const tickets = options?.tickets ?? 3;
+      const eventInsert = db
+        .prepare(
+          `INSERT INTO events (
+            event_code, name, venue, category, date_time, ticket_price, seats_available
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          options?.eventCode ?? 'EVT-CANCEL-TEST',
+          'Sample Event',
+          'Main Arena',
+          'concert',
+          dateTime,
+          75,
+          seatsAvailable
+        );
+      const eventId = Number(eventInsert.lastInsertRowid);
+
+      const bookingInsert = db
+        .prepare(
+          `INSERT INTO bookings (
+            user_id, event_id, tickets, unit_price, total_price, status, booked_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          ownerId,
+          eventId,
+          tickets,
+          75,
+          75 * tickets,
+          options?.status ?? 'confirmed',
+          '2026-12-11T10:00:00.000Z'
+        );
+      const bookingId = Number(bookingInsert.lastInsertRowid);
+
+      return { ownerId, ownerToken, otherToken, eventId, bookingId };
+    }
+
+    it('returns 401 and leaves booking and seats unchanged when requesting without a token', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { bookingId, eventId } = seedBooking();
+
+      const response = await request(app).post(`/api/bookings/${bookingId}/cancel`);
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: 'Authentication required' });
+
+      const bookingRow = db
+        .prepare('SELECT status FROM bookings WHERE id = ?')
+        .get(bookingId) as { status: string };
+      expect(bookingRow.status).toBe('confirmed');
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(7);
+    });
+
+    it('returns 403 and leaves booking and seats unchanged when a non-owner tries to cancel', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { otherToken, bookingId, eventId } = seedBooking();
+
+      const response = await request(app)
+        .post(`/api/bookings/${bookingId}/cancel`)
+        .set('Authorization', `Bearer ${otherToken}`);
+
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ error: 'You can only cancel your own bookings' });
+
+      const bookingRow = db
+        .prepare('SELECT status FROM bookings WHERE id = ?')
+        .get(bookingId) as { status: string };
+      expect(bookingRow.status).toBe('confirmed');
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(7);
+    });
+
+    it('returns 400 and leaves booking and seats unchanged when cancelling after the event starts', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const pastDateTime = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { ownerToken, bookingId, eventId } = seedBooking({
+        eventCode: 'EVT-STARTED',
+        eventDateTime: pastDateTime,
+      });
+
+      const response = await request(app)
+        .post(`/api/bookings/${bookingId}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({
+        error: 'Cannot cancel a booking after the event has started',
+      });
+
+      const bookingRow = db
+        .prepare('SELECT status FROM bookings WHERE id = ?')
+        .get(bookingId) as { status: string };
+      expect(bookingRow.status).toBe('confirmed');
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(7);
+    });
+
+    it('returns 400 on repeated cancellation and restores seats only once while preserving booking details', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { ownerToken, bookingId, eventId } = seedBooking({
+        seatsAvailable: 7,
+        tickets: 3,
+      });
+
+      const firstResponse = await request(app)
+        .post(`/api/bookings/${bookingId}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(firstResponse.status).toBe(200);
+
+      const secondResponse = await request(app)
+        .post(`/api/bookings/${bookingId}/cancel`)
+        .set('Authorization', `Bearer ${ownerToken}`);
+      expect(secondResponse.status).toBe(400);
+      expect(secondResponse.body).toEqual({ error: 'Booking is already cancelled' });
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(10);
+
+      const bookingRow = db
+        .prepare('SELECT tickets, unit_price, total_price, status FROM bookings WHERE id = ?')
+        .get(bookingId) as {
+          tickets: number;
+          unit_price: number;
+          total_price: number;
+          status: string;
+        };
+      expect(bookingRow).toEqual({
+        tickets: 3,
+        unit_price: 75,
+        total_price: 225,
+        status: 'cancelled',
+      });
+    });
+
+    it('returns 400 for an invalid booking ID and 404 for an unknown booking ID', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { ownerToken, bookingId, eventId } = seedBooking();
+
+      const invalidIdResponse = await request(app)
+        .post('/api/bookings/abc/cancel')
+        .set('Authorization', `Bearer ${ownerToken}`);
+
+      expect(invalidIdResponse.status).toBe(400);
+      expect(invalidIdResponse.body).toEqual({ error: 'Invalid booking ID' });
+
+      const missingBookingResponse = await request(app)
+        .post('/api/bookings/99999/cancel')
+        .set('Authorization', `Bearer ${ownerToken}`);
+
+      expect(missingBookingResponse.status).toBe(404);
+      expect(missingBookingResponse.body).toEqual({ error: 'Booking not found' });
+
+      const bookingRow = db
+        .prepare('SELECT status FROM bookings WHERE id = ?')
+        .get(bookingId) as { status: string };
+      expect(bookingRow.status).toBe('confirmed');
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(7);
+    });
   });
 });
