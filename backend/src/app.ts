@@ -40,6 +40,30 @@ function toEventResponse(row: EventRow) {
   };
 }
 
+interface BookingRow {
+  id: number;
+  user_id: number;
+  event_id: number;
+  tickets: number;
+  unit_price: number;
+  total_price: number;
+  status: string;
+  booked_at: string;
+}
+
+function toBookingResponse(row: BookingRow) {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    eventId: row.event_id,
+    tickets: row.tickets,
+    unitPrice: row.unit_price,
+    totalPrice: row.total_price,
+    status: row.status,
+    bookedAt: row.booked_at,
+  };
+}
+
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
@@ -418,6 +442,93 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
 
     res.status(200).json({
       event: toEventResponse(updated),
+    });
+  });
+
+  app.post('/api/events/:id/book', authenticate, (req, res) => {
+    const eventId = parsePositiveIntegerId(req.params.id);
+    if (eventId === null) {
+      res.status(400).json({ error: 'Invalid event ID' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { tickets } = body;
+    if (!isPositiveInteger(tickets)) {
+      res.status(400).json({ error: 'Tickets must be a positive whole number' });
+      return;
+    }
+
+    const userId = req.user!.userId;
+
+    type BookingOutcome =
+      | { status: 201; booking: BookingRow; event: EventRow }
+      | { status: 400 | 401 | 404; error: string };
+
+    const executeBooking = db.transaction((): BookingOutcome => {
+      const userExists = db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
+      if (!userExists) {
+        return { status: 401, error: 'Authentication required' };
+      }
+
+      const event = db
+        .prepare(
+          `SELECT id, event_code, name, venue, category, date_time, ticket_price, seats_available
+           FROM events
+           WHERE id = ?`
+        )
+        .get(eventId) as EventRow | undefined;
+
+      if (!event) {
+        return { status: 404, error: 'Event not found' };
+      }
+
+      const nowIso = new Date().toISOString();
+      if (event.date_time <= nowIso) {
+        return { status: 400, error: 'Past events cannot be booked' };
+      }
+
+      if (event.seats_available < tickets) {
+        return { status: 400, error: 'Not enough seats available' };
+      }
+
+      const updatedEvent = db
+        .prepare(
+          `UPDATE events
+           SET seats_available = seats_available - ?
+           WHERE id = ? AND date_time > ? AND seats_available >= ?
+           RETURNING id, event_code, name, venue, category, date_time, ticket_price, seats_available`
+        )
+        .get(tickets, eventId, nowIso, tickets) as EventRow | undefined;
+
+      if (!updatedEvent) {
+        return { status: 400, error: 'Not enough seats available' };
+      }
+
+      const unitPrice = updatedEvent.ticket_price;
+      const totalPrice = Number((unitPrice * tickets).toFixed(6));
+      const bookedAt = nowIso;
+      const booking = db
+        .prepare(
+          `INSERT INTO bookings (
+            user_id, event_id, tickets, unit_price, total_price, status, booked_at
+          ) VALUES (?, ?, ?, ?, ?, 'confirmed', ?)
+          RETURNING id, user_id, event_id, tickets, unit_price, total_price, status, booked_at`
+        )
+        .get(userId, eventId, tickets, unitPrice, totalPrice, bookedAt) as BookingRow;
+
+      return { status: 201, booking, event: updatedEvent };
+    });
+
+    const outcome = executeBooking.immediate();
+    if (outcome.status !== 201) {
+      res.status(outcome.status).json({ error: outcome.error });
+      return;
+    }
+
+    res.status(201).json({
+      booking: toBookingResponse(outcome.booking),
+      event: toEventResponse(outcome.event),
     });
   });
 

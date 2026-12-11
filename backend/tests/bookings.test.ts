@@ -135,5 +135,205 @@ describe('Bookings API', () => {
         booked_at: response.body.booking.bookedAt,
       });
     });
+
+    function seedUserAndEvent(options?: {
+      eventCode?: string;
+      dateTime?: string;
+      ticketPrice?: number;
+      seatsAvailable?: number;
+    }) {
+      const userInsert = db
+        .prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)')
+        .run('Bob User', 'bob@example.com', 'hashed-password', 'user');
+      const userId = Number(userInsert.lastInsertRowid);
+      const userToken = jwt.sign({ userId, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const dateTime =
+        options?.dateTime ?? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const ticketPrice = options?.ticketPrice ?? 75;
+      const seatsAvailable = options?.seatsAvailable ?? 10;
+      const eventInsert = db
+        .prepare(
+          `INSERT INTO events (
+            event_code, name, venue, category, date_time, ticket_price, seats_available
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          options?.eventCode ?? 'EVT-BOOK-TEST',
+          'Sample Show',
+          'Main Hall',
+          'concert',
+          dateTime,
+          ticketPrice,
+          seatsAvailable
+        );
+      const eventId = Number(eventInsert.lastInsertRowid);
+
+      return { userId, userToken, eventId };
+    }
+
+    it('returns 401 and leaves seats and bookings unchanged when requesting without a token', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { eventId } = seedUserAndEvent();
+
+      const response = await request(app)
+        .post(`/api/events/${eventId}/book`)
+        .send({ tickets: 2 });
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: 'Authentication required' });
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(10);
+
+      const bookingCount = db
+        .prepare('SELECT COUNT(*) AS count FROM bookings')
+        .get() as { count: number };
+      expect(bookingCount.count).toBe(0);
+    });
+
+    it('returns 400 and leaves seats and bookings unchanged when tickets is invalid', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { userToken, eventId } = seedUserAndEvent();
+
+      const invalidPayloads: unknown[] = [
+        {},
+        { tickets: 0 },
+        { tickets: -2 },
+        { tickets: 1.5 },
+        { tickets: '2' },
+      ];
+
+      for (const payload of invalidPayloads) {
+        const response = await request(app)
+          .post(`/api/events/${eventId}/book`)
+          .set('Authorization', `Bearer ${userToken}`)
+          .send(payload as Record<string, unknown>);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({ error: 'Tickets must be a positive whole number' });
+      }
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(10);
+
+      const bookingCount = db
+        .prepare('SELECT COUNT(*) AS count FROM bookings')
+        .get() as { count: number };
+      expect(bookingCount.count).toBe(0);
+    });
+
+    it('returns 400 and leaves seats and bookings unchanged when booking a past event', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const pastDateTime = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const { userToken, eventId } = seedUserAndEvent({
+        eventCode: 'EVT-PAST',
+        dateTime: pastDateTime,
+      });
+
+      const response = await request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets: 2 });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Past events cannot be booked' });
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(10);
+
+      const bookingCount = db
+        .prepare('SELECT COUNT(*) AS count FROM bookings')
+        .get() as { count: number };
+      expect(bookingCount.count).toBe(0);
+    });
+
+    it('returns 400 and leaves seats and bookings unchanged when requesting more tickets than available', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { userToken, eventId } = seedUserAndEvent({
+        eventCode: 'EVT-LIMITED',
+        seatsAvailable: 3,
+      });
+
+      const response = await request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets: 4 });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Not enough seats available' });
+
+      const eventRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(eventRow.seats_available).toBe(3);
+
+      const bookingCount = db
+        .prepare('SELECT COUNT(*) AS count FROM bookings')
+        .get() as { count: number };
+      expect(bookingCount.count).toBe(0);
+    });
+
+    it('returns 400 for an invalid event ID and 404 for an unknown event ID without creating bookings', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { userToken } = seedUserAndEvent();
+
+      const invalidIdResponse = await request(app)
+        .post('/api/events/abc/book')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets: 1 });
+
+      expect(invalidIdResponse.status).toBe(400);
+      expect(invalidIdResponse.body).toEqual({ error: 'Invalid event ID' });
+
+      const missingEventResponse = await request(app)
+        .post('/api/events/99999/book')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets: 1 });
+
+      expect(missingEventResponse.status).toBe(404);
+      expect(missingEventResponse.body).toEqual({ error: 'Event not found' });
+
+      const bookingCount = db
+        .prepare('SELECT COUNT(*) AS count FROM bookings')
+        .get() as { count: number };
+      expect(bookingCount.count).toBe(0);
+    });
+
+    it('preserves the booking price snapshot even if the event ticket price changes later', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const { userToken, eventId } = seedUserAndEvent({
+        eventCode: 'EVT-PRICE-LOCK',
+        ticketPrice: 75,
+        seatsAvailable: 10,
+      });
+
+      const response = await request(app)
+        .post(`/api/events/${eventId}/book`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ tickets: 2 });
+
+      expect(response.status).toBe(201);
+      const bookingId = response.body.booking.id as number;
+
+      db.prepare('UPDATE events SET ticket_price = ? WHERE id = ?').run(120, eventId);
+
+      const bookingRow = db
+        .prepare('SELECT unit_price, total_price FROM bookings WHERE id = ?')
+        .get(bookingId) as { unit_price: number; total_price: number } | undefined;
+
+      expect(bookingRow).toEqual({
+        unit_price: 75,
+        total_price: 150,
+      });
+    });
   });
 });
