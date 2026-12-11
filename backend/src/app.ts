@@ -222,5 +222,32 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
     });
   });
 
+  app.get('/api/events/search', authenticate, (req, res) => {
+    const nowIso = new Date().toISOString();
+    const rawCategory = req.query.category;
+    const category = isNonEmptyString(rawCategory) ? rawCategory.trim() : undefined;
+
+    const conditions = ['date_time > ?'];
+    const params: unknown[] = [nowIso];
+
+    if (category !== undefined) {
+      conditions.push('LOWER(category) = LOWER(?)');
+      params.push(category);
+    }
+
+    const rows = db
+      .prepare(
+        `SELECT id, event_code, name, venue, category, date_time, ticket_price, seats_available
+         FROM events
+         WHERE ${conditions.join(' AND ')}
+         ORDER BY date_time ASC`
+      )
+      .all(...params) as EventRow[];
+
+    res.status(200).json({
+      events: rows.map(toEventResponse),
+    });
+  });
+
   return app;
 }
