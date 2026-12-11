@@ -179,4 +179,114 @@ describe('EventsSection', () => {
       );
     });
   });
+
+  it('books tickets from an event card and updates seats available from the API response', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ events: [SAMPLE_EVENTS[0]] }, 200))
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            booking: {
+              id: 10,
+              userId: 1,
+              eventId: 1,
+              tickets: 2,
+              unitPrice: 75,
+              totalPrice: 150,
+              status: 'confirmed',
+              bookedAt: '2026-12-11T15:00:00.000Z',
+            },
+            event: {
+              ...SAMPLE_EVENTS[0],
+              seatsAvailable: 118,
+            },
+          },
+          201
+        )
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const user = userEvent.setup();
+    render(<EventsSection token="test-user-token" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Summer Rock Concert')).toBeInTheDocument();
+    });
+
+    const ticketsInput = screen.getByLabelText('Tickets for Summer Rock Concert');
+    await user.clear(ticketsInput);
+    await user.type(ticketsInput, '2');
+    await user.click(screen.getByRole('button', { name: 'Book' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('118 seats available')).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Booked 2 ticket(s) — Total $150.00');
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/events/1/book',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer test-user-token',
+          'Content-Type': 'application/json',
+        }),
+        body: JSON.stringify({ tickets: 2 }),
+      })
+    );
+  });
+
+  it('disables Book on sold-out and started events and shows booking errors without mutating seats', async () => {
+    const pastEvent: EventItem = {
+      id: 3,
+      eventCode: 'EVT-PAST',
+      name: 'Past Gala',
+      venue: 'Old Hall',
+      category: 'theatre',
+      dateTime: '2020-01-01T18:00:00.000Z',
+      ticketPrice: 90,
+      seatsAvailable: 25,
+    };
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ events: [SAMPLE_EVENTS[0], SAMPLE_EVENTS[1], pastEvent] }, 200)
+      )
+      .mockResolvedValueOnce(jsonResponse({ error: 'Not enough seats available' }, 400));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const user = userEvent.setup();
+    render(<EventsSection token="test-user-token" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Past Gala')).toBeInTheDocument();
+    });
+
+    const bookButtons = screen.getAllByRole('button', { name: 'Book' });
+    expect(bookButtons[0]).toBeEnabled();
+    expect(bookButtons[1]).toBeDisabled();
+    expect(bookButtons[2]).toBeDisabled();
+
+    const firstInput = screen.getByLabelText('Tickets for Summer Rock Concert');
+    await user.clear(firstInput);
+    await user.type(firstInput, '0');
+    await user.click(bookButtons[0]);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Tickets must be a positive whole number'
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await user.clear(firstInput);
+    await user.type(firstInput, '150');
+    await user.click(bookButtons[0]);
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('Not enough seats available');
+    });
+    expect(screen.getByText('120 seats available')).toBeInTheDocument();
+  });
 });

@@ -1,5 +1,7 @@
 import type {
   AuthSession,
+  BookingMutationResponse,
+  BookingsListResponse,
   EventSearchFilters,
   EventsResponse,
   LoginInput,
@@ -109,4 +111,30 @@ export function searchEvents(
   const queryString = params.toString();
   const path = queryString ? `/api/events/search?${queryString}` : '/api/events';
   return requestJson<EventsResponse>(path, { token });
+}
+
+export function bookEventTickets(
+  token: string,
+  eventId: number,
+  tickets: number
+): Promise<BookingMutationResponse> {
+  return requestJson<BookingMutationResponse>(`/api/events/${eventId}/book`, {
+    method: 'POST',
+    body: { tickets },
+    token,
+  });
+}
+
+export function fetchMyBookings(token: string): Promise<BookingsListResponse> {
+  return requestJson<BookingsListResponse>('/api/bookings/me', { token });
+}
+
+export function cancelBooking(
+  token: string,
+  bookingId: number
+): Promise<BookingMutationResponse> {
+  return requestJson<BookingMutationResponse>(`/api/bookings/${bookingId}/cancel`, {
+    method: 'POST',
+    token,
+  });
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { User } from '../types/api';
+import { BookingsSection } from './BookingsSection';
 import { EventsSection } from './EventsSection';
 
 type ActiveTab = 'events' | 'bookings' | 'admin';
@@ -10,15 +11,9 @@ interface AppShellProps {
   onLogout: () => void;
 }
 
-const SECTION_DESCRIPTIONS: Record<Exclude<ActiveTab, 'events'>, { title: string; subtitle: string }> = {
-  bookings: {
-    title: 'My Bookings',
-    subtitle: 'Your booked tickets and cancellation options will appear here in Milestone 3.',
-  },
-  admin: {
-    title: 'Admin Dashboard',
-    subtitle: 'Event creation, updates, deletion, and seat management will appear here in Milestone 4.',
-  },
+const ADMIN_PLACEHOLDER = {
+  title: 'Admin Dashboard',
+  subtitle: 'Event creation, updates, deletion, and seat management will appear here in Milestone 4.',
 };
 
 export function AppShell({ user, token, onLogout }: AppShellProps) {
@@ -90,13 +85,15 @@ export function AppShell({ user, token, onLogout }: AppShellProps) {
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
         {activeTab === 'events' ? (
           <EventsSection token={token} />
+        ) : activeTab === 'bookings' ? (
+          <BookingsSection token={token} />
         ) : (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
             <h1 className="text-2xl font-bold text-slate-900">
-              {SECTION_DESCRIPTIONS[activeTab].title}
+              {ADMIN_PLACEHOLDER.title}
             </h1>
             <p className="mt-2 text-sm text-slate-600">
-              {SECTION_DESCRIPTIONS[activeTab].subtitle}
+              {ADMIN_PLACEHOLDER.subtitle}
             </p>
           </div>
         )}

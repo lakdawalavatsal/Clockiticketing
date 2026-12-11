@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { fetchUpcomingEvents, searchEvents } from '../lib/api';
+import { bookEventTickets, fetchUpcomingEvents, searchEvents } from '../lib/api';
+import { formatDateTime, hasEventStarted } from '../lib/format';
 import type { EventItem, EventSearchFilters } from '../types/api';
 
 interface EventsSectionProps {
   token: string;
+}
+
+interface BookingFeedback {
+  kind: 'success' | 'error';
+  message: string;
 }
 
 const EMPTY_FILTERS: Required<EventSearchFilters> = {
@@ -20,23 +26,15 @@ function hasAnyFilter(filters: Required<EventSearchFilters>): boolean {
   return Object.values(filters).some((value) => value.trim().length > 0);
 }
 
-function formatEventDate(isoDateTime: string): string {
-  const parsed = new Date(isoDateTime);
-  if (Number.isNaN(parsed.getTime())) {
-    return isoDateTime;
-  }
-  return parsed.toLocaleString(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
-
 export function EventsSection({ token }: EventsSectionProps) {
   const [filters, setFilters] = useState<Required<EventSearchFilters>>(EMPTY_FILTERS);
   const [appliedFilters, setAppliedFilters] = useState<Required<EventSearchFilters>>(EMPTY_FILTERS);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [ticketQuantities, setTicketQuantities] = useState<Record<number, string>>({});
+  const [bookingEventId, setBookingEventId] = useState<number | null>(null);
+  const [bookingFeedback, setBookingFeedback] = useState<Record<number, BookingFeedback>>({});
   const requestIdRef = useRef(0);
 
   const loadEvents = useCallback(
@@ -85,6 +83,62 @@ export function EventsSection({ token }: EventsSectionProps) {
   function handleClearFilters(): void {
     setFilters(EMPTY_FILTERS);
     void loadEvents(EMPTY_FILTERS);
+  }
+
+  function updateQuantity(eventId: number, value: string): void {
+    setTicketQuantities((prev) => ({ ...prev, [eventId]: value }));
+  }
+
+  async function handleBookSubmit(
+    event: FormEvent<HTMLFormElement>,
+    eventId: number
+  ): Promise<void> {
+    event.preventDefault();
+    const rawValue = (ticketQuantities[eventId] ?? '1').trim();
+    const parsedTickets = /^[1-9]\d*$/.test(rawValue) ? Number(rawValue) : NaN;
+
+    if (!Number.isSafeInteger(parsedTickets) || parsedTickets < 1) {
+      setBookingFeedback((prev) => ({
+        ...prev,
+        [eventId]: {
+          kind: 'error',
+          message: 'Tickets must be a positive whole number',
+        },
+      }));
+      return;
+    }
+
+    setBookingEventId(eventId);
+    setBookingFeedback((prev) => {
+      const next = { ...prev };
+      delete next[eventId];
+      return next;
+    });
+
+    try {
+      const result = await bookEventTickets(token, eventId, parsedTickets);
+      setEvents((prev) =>
+        prev.map((item) => (item.id === result.event.id ? result.event : item))
+      );
+      setTicketQuantities((prev) => ({ ...prev, [eventId]: '1' }));
+      setBookingFeedback((prev) => ({
+        ...prev,
+        [eventId]: {
+          kind: 'success',
+          message: `Booked ${result.booking.tickets} ticket(s) — Total $${result.booking.totalPrice.toFixed(2)}`,
+        },
+      }));
+    } catch (err) {
+      setBookingFeedback((prev) => ({
+        ...prev,
+        [eventId]: {
+          kind: 'error',
+          message: err instanceof Error ? err.message : 'Failed to book tickets',
+        },
+      }));
+    } finally {
+      setBookingEventId(null);
+    }
   }
 
   const isFiltered = hasAnyFilter(appliedFilters);
@@ -283,46 +337,99 @@ export function EventsSection({ token }: EventsSectionProps) {
 
       {!isLoading && !error && events.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {events.map((item) => (
-            <article
-              key={item.id}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-indigo-200 hover:shadow-md"
-            >
-              <div>
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-indigo-700">
-                    {item.category}
-                  </span>
-                  <span className="font-mono text-xs font-medium text-slate-500">
-                    {item.eventCode}
-                  </span>
+          {events.map((item) => {
+            const isSoldOut = item.seatsAvailable <= 0;
+            const isStarted = hasEventStarted(item.dateTime);
+            const isUnavailable = isSoldOut || isStarted;
+            const isBookingThis = bookingEventId === item.id;
+            const feedback = bookingFeedback[item.id];
+            const quantity = ticketQuantities[item.id] ?? '1';
+
+            return (
+              <article
+                key={item.id}
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-indigo-200 hover:shadow-md"
+              >
+                <div>
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-indigo-700">
+                      {item.category}
+                    </span>
+                    <span className="font-mono text-xs font-medium text-slate-500">
+                      {item.eventCode}
+                    </span>
+                  </div>
+
+                  <h2 className="text-lg font-bold text-slate-900">{item.name}</h2>
+                  <p className="mt-1 text-sm text-slate-600">{item.venue}</p>
+                  <p className="mt-2 text-xs font-medium text-slate-500">
+                    {formatDateTime(item.dateTime)}
+                  </p>
                 </div>
 
-                <h2 className="text-lg font-bold text-slate-900">{item.name}</h2>
-                <p className="mt-1 text-sm text-slate-600">{item.venue}</p>
-                <p className="mt-2 text-xs font-medium text-slate-500">
-                  {formatEventDate(item.dateTime)}
-                </p>
-              </div>
+                <div className="mt-5 space-y-3 border-t border-slate-100 pt-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-lg font-bold text-slate-900">
+                      ${item.ticketPrice.toFixed(2)}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        isStarted
+                          ? 'bg-slate-100 text-slate-600'
+                          : isSoldOut
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {isStarted
+                        ? 'Event started'
+                        : isSoldOut
+                          ? 'Sold out'
+                          : `${item.seatsAvailable} seats available`}
+                    </span>
+                  </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-                <span className="text-lg font-bold text-slate-900">
-                  ${item.ticketPrice.toFixed(2)}
-                </span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                    item.seatsAvailable > 0
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'bg-rose-50 text-rose-700'
-                  }`}
-                >
-                  {item.seatsAvailable > 0
-                    ? `${item.seatsAvailable} seats available`
-                    : 'Sold out'}
-                </span>
-              </div>
-            </article>
-          ))}
+                  <form
+                    onSubmit={(e) => void handleBookSubmit(e, item.id)}
+                    noValidate
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      id={`tickets-${item.id}`}
+                      aria-label={`Tickets for ${item.name}`}
+                      type="number"
+                      min="1"
+                      max={item.seatsAvailable > 0 ? item.seatsAvailable : undefined}
+                      disabled={isUnavailable || isBookingThis}
+                      value={quantity}
+                      onChange={(e) => updateQuantity(item.id, e.target.value)}
+                      className="w-20 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-100 disabled:text-slate-400"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isUnavailable || isBookingThis}
+                      className="flex-1 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300"
+                    >
+                      {isBookingThis ? 'Booking...' : 'Book'}
+                    </button>
+                  </form>
+
+                  {feedback && (
+                    <div
+                      role={feedback.kind === 'error' ? 'alert' : 'status'}
+                      className={`rounded-lg px-3 py-2 text-xs font-medium ${
+                        feedback.kind === 'error'
+                          ? 'border border-rose-200 bg-rose-50 text-rose-700'
+                          : 'border border-emerald-200 bg-emerald-50 text-emerald-700'
+                      }`}
+                    >
+                      {feedback.message}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
     </section>

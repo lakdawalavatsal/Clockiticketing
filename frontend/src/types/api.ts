@@ -49,3 +49,27 @@ export interface EventSearchFilters {
   minPrice?: string;
   maxPrice?: string;
 }
+
+export interface BookingItem {
+  id: number;
+  userId: number;
+  eventId: number;
+  tickets: number;
+  unitPrice: number;
+  totalPrice: number;
+  status: 'confirmed' | 'cancelled' | string;
+  bookedAt: string;
+}
+
+export interface BookingWithEvent extends BookingItem {
+  event: EventItem;
+}
+
+export interface BookingsListResponse {
+  bookings: BookingWithEvent[];
+}
+
+export interface BookingMutationResponse {
+  booking: BookingItem;
+  event: EventItem;
+}
