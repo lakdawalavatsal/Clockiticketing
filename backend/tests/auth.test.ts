@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 import { createApp } from '../src/app';
 import { createDatabase } from '../src/db';
@@ -24,6 +24,10 @@ describe('POST /api/auth/register', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ticket-booking-auth-test-'));
     const testDbPath = path.join(tempDir, 'test.sqlite');
     db = createDatabase(testDbPath);
+  });
+
+  beforeEach(() => {
+    db.exec('DELETE FROM users');
   });
 
   afterAll(() => {
@@ -59,5 +63,30 @@ describe('POST /api/auth/register', () => {
     expect(savedUser?.role).toBe('user');
     expect(savedUser?.password_hash).toBeTypeOf('string');
     expect(savedUser?.password_hash).not.toBe('Password123!');
+  });
+
+  it('returns 409 and does not create a second user when registering the same email twice', async () => {
+    const app = createApp(db);
+
+    const firstResponse = await request(app).post('/api/auth/register').send({
+      name: 'Bob',
+      email: 'bob@example.com',
+      password: 'Password123!',
+    });
+    expect(firstResponse.status).toBe(201);
+
+    const secondResponse = await request(app).post('/api/auth/register').send({
+      name: 'Bob Two',
+      email: 'bob@example.com',
+      password: 'DifferentPassword123!',
+    });
+
+    expect(secondResponse.status).toBe(409);
+    expect(secondResponse.body).toEqual({ error: 'Email is already registered' });
+
+    const row = db
+      .prepare('SELECT COUNT(*) AS count FROM users WHERE email = ?')
+      .get('bob@example.com') as { count: number };
+    expect(row.count).toBe(1);
   });
 });
