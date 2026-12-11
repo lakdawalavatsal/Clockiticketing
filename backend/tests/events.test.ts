@@ -359,5 +359,61 @@ describe('Events API', () => {
         ],
       });
     });
+
+    it('returns 200 with only upcoming events matching the name query (case-insensitive partial match)', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 1, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const rockDateTime = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const techDateTime = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+
+      const insertEvent = db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      const rockInsert = insertEvent.run(
+        'EVT-ROCK',
+        'Summer Rock Concert',
+        'Main Arena',
+        'concert',
+        rockDateTime,
+        75,
+        150
+      );
+
+      insertEvent.run(
+        'EVT-TECH',
+        'Annual Tech Summit',
+        'Convention Center',
+        'conference',
+        techDateTime,
+        120,
+        200
+      );
+
+      const response = await request(app)
+        .get('/api/events/search?name=rock')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        events: [
+          {
+            id: Number(rockInsert.lastInsertRowid),
+            eventCode: 'EVT-ROCK',
+            name: 'Summer Rock Concert',
+            venue: 'Main Arena',
+            category: 'concert',
+            dateTime: rockDateTime,
+            ticketPrice: 75,
+            seatsAvailable: 150,
+          },
+        ],
+      });
+    });
   });
 });
