@@ -89,4 +89,33 @@ describe('POST /api/auth/register', () => {
       .get('bob@example.com') as { count: number };
     expect(row.count).toBe(1);
   });
+
+  it('returns 400 and does not create a user when name, email, or password is missing, blank, or not a string', async () => {
+    const app = createApp(db);
+
+    const invalidPayloads: unknown[] = [
+      {},
+      { email: 'alice@example.com', password: 'Password123!' },
+      { name: '   ', email: 'alice@example.com', password: 'Password123!' },
+      { name: 123, email: 'alice@example.com', password: 'Password123!' },
+      { name: 'Alice', password: 'Password123!' },
+      { name: 'Alice', email: '   ', password: 'Password123!' },
+      { name: 'Alice', email: true, password: 'Password123!' },
+      { name: 'Alice', email: 'alice@example.com' },
+      { name: 'Alice', email: 'alice@example.com', password: '   ' },
+      { name: 'Alice', email: 'alice@example.com', password: 12345 },
+    ];
+
+    for (const payload of invalidPayloads) {
+      const response = await request(app)
+        .post('/api/auth/register')
+        .send(payload as Record<string, unknown>);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Name, email, and password are required' });
+    }
+
+    const row = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
+    expect(row.count).toBe(0);
+  });
 });
