@@ -741,4 +741,75 @@ describe('Events API', () => {
       }
     });
   });
+
+  describe('PUT /api/events/:id', () => {
+    it('updates all fields of an existing event in place and returns 200 when an admin sends valid details', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const adminToken = jwt.sign({ userId: 1, role: 'admin' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const inserted = db
+        .prepare(
+          `INSERT INTO events (
+            event_code, name, venue, category, date_time, ticket_price, seats_available
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          'EVT-101',
+          'Tech Conference',
+          'City Hall',
+          'conference',
+          '2027-06-15T10:00:00.000Z',
+          50,
+          100
+        );
+
+      const eventId = Number(inserted.lastInsertRowid);
+      const updatedPayload = {
+        eventCode: 'EVT-101-UPD',
+        name: 'Updated Tech Summit',
+        venue: 'Grand Convention Center',
+        category: 'conference',
+        dateTime: '2027-07-20T14:30:00.000Z',
+        ticketPrice: 85,
+        seatsAvailable: 250,
+      };
+
+      const response = await request(app)
+        .put(`/api/events/${eventId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send(updatedPayload);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        event: {
+          id: eventId,
+          ...updatedPayload,
+        },
+      });
+
+      const savedEvent = db
+        .prepare(
+          'SELECT id, event_code, name, venue, category, date_time, ticket_price, seats_available FROM events WHERE id = ?'
+        )
+        .get(eventId) as EventRow | undefined;
+
+      expect(savedEvent).toEqual({
+        id: eventId,
+        event_code: 'EVT-101-UPD',
+        name: 'Updated Tech Summit',
+        venue: 'Grand Convention Center',
+        category: 'conference',
+        date_time: '2027-07-20T14:30:00.000Z',
+        ticket_price: 85,
+        seats_available: 250,
+      });
+
+      const countRow = db
+        .prepare('SELECT COUNT(*) AS count FROM events')
+        .get() as { count: number };
+      expect(countRow.count).toBe(1);
+    });
+  });
 });
