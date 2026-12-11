@@ -336,4 +336,139 @@ describe('Bookings API', () => {
       });
     });
   });
+
+  describe('GET /api/bookings/me', () => {
+    it('returns only the authenticated user bookings, newest first, with nested event details', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+
+      const insertUser = db.prepare(
+        'INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)'
+      );
+      const aliceInsert = insertUser.run('Alice', 'alice@example.com', 'hash-a', 'user');
+      const bobInsert = insertUser.run('Bob', 'bob@example.com', 'hash-b', 'user');
+      const aliceId = Number(aliceInsert.lastInsertRowid);
+      const bobId = Number(bobInsert.lastInsertRowid);
+
+      const aliceToken = jwt.sign({ userId: aliceId, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const event1DateTime = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const event2DateTime = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+
+      const insertEvent = db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+      const event1Insert = insertEvent.run(
+        'EVT-1',
+        'Rock Concert',
+        'Main Arena',
+        'concert',
+        event1DateTime,
+        60,
+        90
+      );
+      const event2Insert = insertEvent.run(
+        'EVT-2',
+        'Tech Summit',
+        'City Hall',
+        'conference',
+        event2DateTime,
+        120,
+        40
+      );
+      const event1Id = Number(event1Insert.lastInsertRowid);
+      const event2Id = Number(event2Insert.lastInsertRowid);
+
+      const insertBooking = db.prepare(
+        `INSERT INTO bookings (
+          user_id, event_id, tickets, unit_price, total_price, status, booked_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+      const aliceOlderBooking = insertBooking.run(
+        aliceId,
+        event1Id,
+        2,
+        60,
+        120,
+        'confirmed',
+        '2026-12-10T10:00:00.000Z'
+      );
+      const aliceNewerBooking = insertBooking.run(
+        aliceId,
+        event2Id,
+        1,
+        120,
+        120,
+        'confirmed',
+        '2026-12-11T10:00:00.000Z'
+      );
+      insertBooking.run(
+        bobId,
+        event1Id,
+        3,
+        60,
+        180,
+        'confirmed',
+        '2026-12-11T12:00:00.000Z'
+      );
+
+      const response = await request(app)
+        .get('/api/bookings/me')
+        .set('Authorization', `Bearer ${aliceToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        bookings: [
+          {
+            id: Number(aliceNewerBooking.lastInsertRowid),
+            userId: aliceId,
+            eventId: event2Id,
+            tickets: 1,
+            unitPrice: 120,
+            totalPrice: 120,
+            status: 'confirmed',
+            bookedAt: '2026-12-11T10:00:00.000Z',
+            event: {
+              id: event2Id,
+              eventCode: 'EVT-2',
+              name: 'Tech Summit',
+              venue: 'City Hall',
+              category: 'conference',
+              dateTime: event2DateTime,
+              ticketPrice: 120,
+              seatsAvailable: 40,
+            },
+          },
+          {
+            id: Number(aliceOlderBooking.lastInsertRowid),
+            userId: aliceId,
+            eventId: event1Id,
+            tickets: 2,
+            unitPrice: 60,
+            totalPrice: 120,
+            status: 'confirmed',
+            bookedAt: '2026-12-10T10:00:00.000Z',
+            event: {
+              id: event1Id,
+              eventCode: 'EVT-1',
+              name: 'Rock Concert',
+              venue: 'Main Arena',
+              category: 'concert',
+              dateTime: event1DateTime,
+              ticketPrice: 60,
+              seatsAvailable: 90,
+            },
+          },
+        ],
+      });
+
+      const totalBookings = db
+        .prepare('SELECT COUNT(*) AS count FROM bookings')
+        .get() as { count: number };
+      expect(totalBookings.count).toBe(3);
+    });
+  });
 });
