@@ -15,7 +15,9 @@ interface UserRow {
   password_hash: string;
 }
 
-describe('POST /api/auth/register', () => {
+const TEST_JWT_SECRET = 'test-only-jwt-secret';
+
+describe('Auth API', () => {
   let tempDir: string;
   let db: Database.Database;
 
@@ -34,6 +36,8 @@ describe('POST /api/auth/register', () => {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
+
+  describe('POST /api/auth/register', () => {
 
   it('registers a new user with valid details, hashes the password, and returns 201 without sensitive fields', async () => {
     const app = createApp(db);
@@ -117,5 +121,39 @@ describe('POST /api/auth/register', () => {
 
     const row = db.prepare('SELECT COUNT(*) AS count FROM users').get() as { count: number };
     expect(row.count).toBe(0);
+  });
+  });
+
+  describe('POST /api/auth/login', () => {
+    it('logs in a registered user with valid credentials and returns 200 with a JWT token and user without sensitive fields', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+
+      const registerResponse = await request(app).post('/api/auth/register').send({
+        name: 'Alice',
+        email: 'alice@example.com',
+        password: 'Password123!',
+      });
+      expect(registerResponse.status).toBe(201);
+
+      const loginResponse = await request(app).post('/api/auth/login').send({
+        email: 'alice@example.com',
+        password: 'Password123!',
+      });
+
+      expect(loginResponse.status).toBe(200);
+      expect(typeof loginResponse.body.token).toBe('string');
+      expect(loginResponse.body.token.split('.')).toHaveLength(3);
+      expect(loginResponse.body.user).toMatchObject({
+        id: registerResponse.body.user.id,
+        name: 'Alice',
+        email: 'alice@example.com',
+        role: 'user',
+      });
+      expect(loginResponse.body).not.toHaveProperty('password');
+      expect(loginResponse.body).not.toHaveProperty('passwordHash');
+      expect(loginResponse.body.user).not.toHaveProperty('password');
+      expect(loginResponse.body.user).not.toHaveProperty('passwordHash');
+      expect(loginResponse.body.user).not.toHaveProperty('password_hash');
+    });
   });
 });
