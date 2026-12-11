@@ -854,4 +854,55 @@ describe('Events API', () => {
       expect(countRow.count).toBe(0);
     });
   });
+
+  describe('POST /api/events/:id/add-seats', () => {
+    it('adds seats to an existing event, persists the new count in SQLite, and returns 200 when requested by an admin', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const adminToken = jwt.sign({ userId: 1, role: 'admin' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const inserted = db
+        .prepare(
+          `INSERT INTO events (
+            event_code, name, venue, category, date_time, ticket_price, seats_available
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          'EVT-101',
+          'Tech Conference',
+          'City Hall',
+          'conference',
+          '2027-06-15T10:00:00.000Z',
+          50,
+          100
+        );
+
+      const eventId = Number(inserted.lastInsertRowid);
+
+      const response = await request(app)
+        .post(`/api/events/${eventId}/add-seats`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 50 });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        event: {
+          id: eventId,
+          eventCode: 'EVT-101',
+          name: 'Tech Conference',
+          venue: 'City Hall',
+          category: 'conference',
+          dateTime: '2027-06-15T10:00:00.000Z',
+          ticketPrice: 50,
+          seatsAvailable: 150,
+        },
+      });
+
+      const savedRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number } | undefined;
+      expect(savedRow).toEqual({ seats_available: 150 });
+    });
+  });
 });
