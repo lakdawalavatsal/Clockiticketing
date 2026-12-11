@@ -2,6 +2,10 @@ import bcrypt from 'bcryptjs';
 import express, { type Express } from 'express';
 import type Database from 'better-sqlite3';
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
 function isUniqueConstraintError(error: unknown): boolean {
   return (
     typeof error === 'object' &&
@@ -25,11 +29,13 @@ export function createApp(db: Database.Database): Express {
   });
 
   app.post('/api/auth/register', async (req, res) => {
-    const { name, email, password } = req.body as {
-      name: string;
-      email: string;
-      password: string;
-    };
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { name, email, password } = body;
+
+    if (!isNonEmptyString(name) || !isNonEmptyString(email) || !isNonEmptyString(password)) {
+      res.status(400).json({ error: 'Name, email, and password are required' });
+      return;
+    }
 
     const passwordHash = await bcrypt.hash(password, 10);
     const role = 'user';
