@@ -16,6 +16,30 @@ interface UserRow {
   role: string;
 }
 
+interface EventRow {
+  id: number;
+  event_code: string;
+  name: string;
+  venue: string;
+  category: string;
+  date_time: string;
+  ticket_price: number;
+  seats_available: number;
+}
+
+function toEventResponse(row: EventRow) {
+  return {
+    id: row.id,
+    eventCode: row.event_code,
+    name: row.name,
+    venue: row.venue,
+    category: row.category,
+    dateTime: row.date_time,
+    ticketPrice: row.ticket_price,
+    seatsAvailable: row.seats_available,
+  };
+}
+
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
@@ -180,6 +204,22 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
       }
       throw error;
     }
+  });
+
+  app.get('/api/events', authenticate, (_req, res) => {
+    const nowIso = new Date().toISOString();
+    const rows = db
+      .prepare(
+        `SELECT id, event_code, name, venue, category, date_time, ticket_price, seats_available
+         FROM events
+         WHERE date_time > ?
+         ORDER BY date_time ASC`
+      )
+      .all(nowIso) as EventRow[];
+
+    res.status(200).json({
+      events: rows.map(toEventResponse),
+    });
   });
 
   return app;
