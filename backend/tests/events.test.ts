@@ -614,5 +614,131 @@ describe('Events API', () => {
         ],
       });
     });
+
+    it('includes exact price boundaries and supports using minPrice or maxPrice alone', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 1, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const dayMs = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const belowDateTime = new Date(now + dayMs).toISOString();
+      const minEdgeDateTime = new Date(now + 2 * dayMs).toISOString();
+      const maxEdgeDateTime = new Date(now + 3 * dayMs).toISOString();
+      const aboveDateTime = new Date(now + 4 * dayMs).toISOString();
+
+      const insertEvent = db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      const belowInsert = insertEvent.run(
+        'EVT-BELOW',
+        'Budget Show',
+        'Club A',
+        'concert',
+        belowDateTime,
+        49.99,
+        50
+      );
+      const minEdgeInsert = insertEvent.run(
+        'EVT-MIN-EDGE',
+        'Min Edge Show',
+        'Club B',
+        'concert',
+        minEdgeDateTime,
+        50,
+        50
+      );
+      const maxEdgeInsert = insertEvent.run(
+        'EVT-MAX-EDGE',
+        'Max Edge Show',
+        'Club C',
+        'concert',
+        maxEdgeDateTime,
+        100,
+        50
+      );
+      const aboveInsert = insertEvent.run(
+        'EVT-ABOVE',
+        'Premium Show',
+        'Club D',
+        'concert',
+        aboveDateTime,
+        100.01,
+        50
+      );
+
+      const rangeResponse = await request(app)
+        .get('/api/events/search?minPrice=50&maxPrice=100')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(rangeResponse.status).toBe(200);
+      expect(rangeResponse.body.events.map((event: { id: number }) => event.id)).toEqual([
+        Number(minEdgeInsert.lastInsertRowid),
+        Number(maxEdgeInsert.lastInsertRowid),
+      ]);
+
+      const minOnlyResponse = await request(app)
+        .get('/api/events/search?minPrice=100')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(minOnlyResponse.status).toBe(200);
+      expect(minOnlyResponse.body.events.map((event: { id: number }) => event.id)).toEqual([
+        Number(maxEdgeInsert.lastInsertRowid),
+        Number(aboveInsert.lastInsertRowid),
+      ]);
+
+      const maxOnlyResponse = await request(app)
+        .get('/api/events/search?maxPrice=50')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(maxOnlyResponse.status).toBe(200);
+      expect(maxOnlyResponse.body.events.map((event: { id: number }) => event.id)).toEqual([
+        Number(belowInsert.lastInsertRowid),
+        Number(minEdgeInsert.lastInsertRowid),
+      ]);
+    });
+
+    it('returns 400 when minPrice or maxPrice is not a finite non-negative number', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 1, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        'EVT-VALID',
+        'Valid Event',
+        'Main Hall',
+        'concert',
+        new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        50,
+        100
+      );
+
+      const invalidQueries = [
+        'minPrice=abc',
+        'maxPrice=-10',
+        'minPrice=Infinity',
+        'maxPrice=%20%20',
+      ];
+
+      for (const query of invalidQueries) {
+        const response = await request(app)
+          .get(`/api/events/search?${query}`)
+          .set('Authorization', `Bearer ${userToken}`);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({
+          error: 'minPrice and maxPrice must be non-negative numbers',
+        });
+      }
+    });
   });
 });

@@ -97,6 +97,30 @@ function isNonNegativeFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
 
+function parsePriceBound(
+  rawValue: unknown
+): { ok: true; value?: number } | { ok: false } {
+  if (rawValue === undefined) {
+    return { ok: true };
+  }
+
+  if (typeof rawValue !== 'string') {
+    return { ok: false };
+  }
+
+  const trimmed = rawValue.trim();
+  if (trimmed.length === 0) {
+    return { ok: false };
+  }
+
+  const parsed = Number(trimmed);
+  if (!isNonNegativeFiniteNumber(parsed)) {
+    return { ok: false };
+  }
+
+  return { ok: true, value: parsed };
+}
+
 function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
@@ -272,6 +296,13 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
   });
 
   app.get('/api/events/search', authenticate, (req, res) => {
+    const minPrice = parsePriceBound(req.query.minPrice);
+    const maxPrice = parsePriceBound(req.query.maxPrice);
+    if (!minPrice.ok || !maxPrice.ok) {
+      res.status(400).json({ error: 'minPrice and maxPrice must be non-negative numbers' });
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const rawCategory = req.query.category;
     const category = isNonEmptyString(rawCategory) ? rawCategory.trim() : undefined;
@@ -288,6 +319,17 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
     addPartialTextFilter(conditions, params, 'venue', req.query.venue);
     addDateBoundFilter(conditions, params, req.query.startDate, 'start');
     addDateBoundFilter(conditions, params, req.query.endDate, 'end');
+
+    const priceBounds: Array<[string, number | undefined]> = [
+      ['>=', minPrice.value],
+      ['<=', maxPrice.value],
+    ];
+    for (const [operator, value] of priceBounds) {
+      if (value !== undefined) {
+        conditions.push(`ticket_price ${operator} ?`);
+        params.push(value);
+      }
+    }
 
     const rows = db
       .prepare(
