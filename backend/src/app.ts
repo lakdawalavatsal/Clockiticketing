@@ -368,6 +368,22 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
     }
   });
 
+  app.delete('/api/events/:id', authenticate, requireAdmin, (req, res) => {
+    const eventId = parsePositiveIntegerId(req.params.id);
+    if (eventId === null) {
+      res.status(400).json({ error: 'Invalid event ID' });
+      return;
+    }
+
+    const result = db.prepare('DELETE FROM events WHERE id = ?').run(eventId);
+    if (result.changes === 0) {
+      res.status(404).json({ error: 'Event not found' });
+      return;
+    }
+
+    res.status(200).json({ message: 'Event deleted' });
+  });
+
   app.get('/api/events', authenticate, (_req, res) => {
     const nowIso = new Date().toISOString();
     const rows = db
