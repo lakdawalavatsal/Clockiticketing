@@ -73,3 +73,21 @@ export interface BookingMutationResponse {
   booking: BookingItem;
   event: EventItem;
 }
+
+export interface EventInput {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: string;
+  dateTime: string;
+  ticketPrice: number;
+  seatsAvailable: number;
+}
+
+export interface EventMutationResponse {
+  event: EventItem;
+}
+
+export interface DeleteEventResponse {
+  message: string;
+}

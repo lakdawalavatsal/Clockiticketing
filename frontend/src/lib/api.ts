@@ -2,6 +2,9 @@ import type {
   AuthSession,
   BookingMutationResponse,
   BookingsListResponse,
+  DeleteEventResponse,
+  EventInput,
+  EventMutationResponse,
   EventSearchFilters,
   EventsResponse,
   LoginInput,
@@ -135,6 +138,51 @@ export function cancelBooking(
 ): Promise<BookingMutationResponse> {
   return requestJson<BookingMutationResponse>(`/api/bookings/${bookingId}/cancel`, {
     method: 'POST',
+    token,
+  });
+}
+
+export function createEvent(
+  token: string,
+  input: EventInput
+): Promise<EventMutationResponse> {
+  return requestJson<EventMutationResponse>('/api/events', {
+    method: 'POST',
+    body: input,
+    token,
+  });
+}
+
+export function updateEvent(
+  token: string,
+  eventId: number,
+  input: EventInput
+): Promise<EventMutationResponse> {
+  return requestJson<EventMutationResponse>(`/api/events/${eventId}`, {
+    method: 'PUT',
+    body: input,
+    token,
+  });
+}
+
+export function deleteEvent(
+  token: string,
+  eventId: number
+): Promise<DeleteEventResponse> {
+  return requestJson<DeleteEventResponse>(`/api/events/${eventId}`, {
+    method: 'DELETE',
+    token,
+  });
+}
+
+export function addEventSeats(
+  token: string,
+  eventId: number,
+  seats: number
+): Promise<EventMutationResponse> {
+  return requestJson<EventMutationResponse>(`/api/events/${eventId}/add-seats`, {
+    method: 'POST',
+    body: { seats },
     token,
   });
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { User } from '../types/api';
+import { AdminSection } from './AdminSection';
 import { BookingsSection } from './BookingsSection';
 import { EventsSection } from './EventsSection';
 
@@ -10,11 +11,6 @@ interface AppShellProps {
   token: string;
   onLogout: () => void;
 }
-
-const ADMIN_PLACEHOLDER = {
-  title: 'Admin Dashboard',
-  subtitle: 'Event creation, updates, deletion, and seat management will appear here in Milestone 4.',
-};
 
 export function AppShell({ user, token, onLogout }: AppShellProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('events');
@@ -87,16 +83,9 @@ export function AppShell({ user, token, onLogout }: AppShellProps) {
           <EventsSection token={token} />
         ) : activeTab === 'bookings' ? (
           <BookingsSection token={token} />
-        ) : (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-            <h1 className="text-2xl font-bold text-slate-900">
-              {ADMIN_PLACEHOLDER.title}
-            </h1>
-            <p className="mt-2 text-sm text-slate-600">
-              {ADMIN_PLACEHOLDER.subtitle}
-            </p>
-          </div>
-        )}
+        ) : user.role === 'admin' ? (
+          <AdminSection token={token} />
+        ) : null}
       </main>
     </div>
   );
