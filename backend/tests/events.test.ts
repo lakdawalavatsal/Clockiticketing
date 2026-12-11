@@ -856,12 +856,7 @@ describe('Events API', () => {
   });
 
   describe('POST /api/events/:id/add-seats', () => {
-    it('adds seats to an existing event, persists the new count in SQLite, and returns 200 when requested by an admin', async () => {
-      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
-      const adminToken = jwt.sign({ userId: 1, role: 'admin' }, TEST_JWT_SECRET, {
-        expiresIn: '1h',
-      });
-
+    function insertSampleEvent(): number {
       const inserted = db
         .prepare(
           `INSERT INTO events (
@@ -878,7 +873,16 @@ describe('Events API', () => {
           100
         );
 
-      const eventId = Number(inserted.lastInsertRowid);
+      return Number(inserted.lastInsertRowid);
+    }
+
+    it('adds seats to an existing event, persists the new count in SQLite, and returns 200 when requested by an admin', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const adminToken = jwt.sign({ userId: 1, role: 'admin' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const eventId = insertSampleEvent();
 
       const response = await request(app)
         .post(`/api/events/${eventId}/add-seats`)
@@ -903,6 +907,100 @@ describe('Events API', () => {
         .prepare('SELECT seats_available FROM events WHERE id = ?')
         .get(eventId) as { seats_available: number } | undefined;
       expect(savedRow).toEqual({ seats_available: 150 });
+    });
+
+    it('returns 401 and leaves seats unchanged when requesting without a token', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const eventId = insertSampleEvent();
+
+      const response = await request(app)
+        .post(`/api/events/${eventId}/add-seats`)
+        .send({ seats: 50 });
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: 'Authentication required' });
+
+      const savedRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(savedRow.seats_available).toBe(100);
+    });
+
+    it('returns 403 and leaves seats unchanged when requested by a non-admin user', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 2, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+      const eventId = insertSampleEvent();
+
+      const response = await request(app)
+        .post(`/api/events/${eventId}/add-seats`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ seats: 50 });
+
+      expect(response.status).toBe(403);
+      expect(response.body).toEqual({ error: 'Admin access required' });
+
+      const savedRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(savedRow.seats_available).toBe(100);
+    });
+
+    it('returns 400 and leaves seats unchanged when seats is missing, zero, negative, decimal, or a string', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const adminToken = jwt.sign({ userId: 1, role: 'admin' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+      const eventId = insertSampleEvent();
+
+      const invalidPayloads: unknown[] = [
+        {},
+        { seats: 0 },
+        { seats: -10 },
+        { seats: 12.5 },
+        { seats: '50' },
+      ];
+
+      for (const payload of invalidPayloads) {
+        const response = await request(app)
+          .post(`/api/events/${eventId}/add-seats`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send(payload as Record<string, unknown>);
+
+        expect(response.status).toBe(400);
+        expect(response.body).toEqual({
+          error: 'Seats must be a positive whole number',
+        });
+      }
+
+      const savedRow = db
+        .prepare('SELECT seats_available FROM events WHERE id = ?')
+        .get(eventId) as { seats_available: number };
+      expect(savedRow.seats_available).toBe(100);
+    });
+
+    it('returns 400 for an invalid event ID and 404 when the event does not exist', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const adminToken = jwt.sign({ userId: 1, role: 'admin' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const invalidIdResponse = await request(app)
+        .post('/api/events/abc/add-seats')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 50 });
+
+      expect(invalidIdResponse.status).toBe(400);
+      expect(invalidIdResponse.body).toEqual({ error: 'Invalid event ID' });
+
+      const missingEventResponse = await request(app)
+        .post('/api/events/99999/add-seats')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ seats: 50 });
+
+      expect(missingEventResponse.status).toBe(404);
+      expect(missingEventResponse.body).toEqual({ error: 'Event not found' });
     });
   });
 });

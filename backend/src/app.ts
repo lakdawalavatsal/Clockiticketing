@@ -125,6 +125,10 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
+function isPositiveInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+}
+
 interface ValidEventInput {
   eventCode: string;
   name: string;
@@ -382,6 +386,39 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
     }
 
     res.status(200).json({ message: 'Event deleted' });
+  });
+
+  app.post('/api/events/:id/add-seats', authenticate, requireAdmin, (req, res) => {
+    const eventId = parsePositiveIntegerId(req.params.id);
+    if (eventId === null) {
+      res.status(400).json({ error: 'Invalid event ID' });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { seats } = body;
+    if (!isPositiveInteger(seats)) {
+      res.status(400).json({ error: 'Seats must be a positive whole number' });
+      return;
+    }
+
+    const updated = db
+      .prepare(
+        `UPDATE events
+         SET seats_available = seats_available + ?
+         WHERE id = ?
+         RETURNING id, event_code, name, venue, category, date_time, ticket_price, seats_available`
+      )
+      .get(seats, eventId) as EventRow | undefined;
+
+    if (!updated) {
+      res.status(404).json({ error: 'Event not found' });
+      return;
+    }
+
+    res.status(200).json({
+      event: toEventResponse(updated),
+    });
   });
 
   app.get('/api/events', authenticate, (_req, res) => {
