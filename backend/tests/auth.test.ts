@@ -1,0 +1,63 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type Database from 'better-sqlite3';
+import { createApp } from '../src/app';
+import { createDatabase } from '../src/db';
+
+interface UserRow {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  password_hash: string;
+}
+
+describe('POST /api/auth/register', () => {
+  let tempDir: string;
+  let db: Database.Database;
+
+  beforeAll(() => {
+    // Use an isolated temporary SQLite file on disk so tests never touch dev data.
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ticket-booking-auth-test-'));
+    const testDbPath = path.join(tempDir, 'test.sqlite');
+    db = createDatabase(testDbPath);
+  });
+
+  afterAll(() => {
+    db.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('registers a new user with valid details, hashes the password, and returns 201 without sensitive fields', async () => {
+    const app = createApp(db);
+
+    const response = await request(app).post('/api/auth/register').send({
+      name: 'Alice',
+      email: 'alice@example.com',
+      password: 'Password123!',
+    });
+
+    expect(response.status).toBe(201);
+    expect(response.body.user).toMatchObject({
+      name: 'Alice',
+      email: 'alice@example.com',
+      role: 'user',
+    });
+    expect(response.body.user.id).toBeDefined();
+    expect(response.body.user).not.toHaveProperty('password');
+    expect(response.body.user).not.toHaveProperty('passwordHash');
+
+    const savedUser = db
+      .prepare('SELECT id, name, email, role, password_hash FROM users WHERE email = ?')
+      .get('alice@example.com') as UserRow | undefined;
+
+    expect(savedUser).toBeDefined();
+    expect(savedUser?.name).toBe('Alice');
+    expect(savedUser?.role).toBe('user');
+    expect(savedUser?.password_hash).toBeTypeOf('string');
+    expect(savedUser?.password_hash).not.toBe('Password123!');
+  });
+});
