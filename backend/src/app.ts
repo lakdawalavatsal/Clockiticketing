@@ -59,6 +59,40 @@ function addPartialTextFilter(
   params.push(`%${escaped}%`);
 }
 
+function normalizeDateBound(rawValue: unknown, bound: 'start' | 'end'): string | undefined {
+  if (!isNonEmptyString(rawValue)) {
+    return undefined;
+  }
+
+  const trimmed = rawValue.trim();
+  const candidate = /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+    ? `${trimmed}${bound === 'start' ? 'T00:00:00.000Z' : 'T23:59:59.999Z'}`
+    : trimmed;
+
+  const parsed = new Date(candidate);
+  if (Number.isNaN(parsed.getTime())) {
+    return undefined;
+  }
+
+  return parsed.toISOString();
+}
+
+function addDateBoundFilter(
+  conditions: string[],
+  params: unknown[],
+  rawValue: unknown,
+  bound: 'start' | 'end'
+): void {
+  const isoBound = normalizeDateBound(rawValue, bound);
+  if (isoBound === undefined) {
+    return;
+  }
+
+  const operator = bound === 'start' ? '>=' : '<=';
+  conditions.push(`date_time ${operator} ?`);
+  params.push(isoBound);
+}
+
 function isNonNegativeFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0;
 }
@@ -252,6 +286,8 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
 
     addPartialTextFilter(conditions, params, 'name', req.query.name);
     addPartialTextFilter(conditions, params, 'venue', req.query.venue);
+    addDateBoundFilter(conditions, params, req.query.startDate, 'start');
+    addDateBoundFilter(conditions, params, req.query.endDate, 'end');
 
     const rows = db
       .prepare(
