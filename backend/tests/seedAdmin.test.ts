@@ -1,0 +1,61 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import bcrypt from 'bcryptjs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type Database from 'better-sqlite3';
+import { createDatabase } from '../src/db';
+import { seedAdmin } from '../src/seedAdmin';
+
+interface UserRow {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  password_hash: string;
+}
+
+describe('seedAdmin', () => {
+  let tempDir: string;
+  let db: Database.Database;
+
+  beforeAll(() => {
+    // Use an isolated temporary SQLite file on disk so tests never touch dev data.
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ticket-booking-seed-admin-test-'));
+    const testDbPath = path.join(tempDir, 'test.sqlite');
+    db = createDatabase(testDbPath);
+  });
+
+  beforeEach(() => {
+    db.exec('DELETE FROM users');
+  });
+
+  afterAll(() => {
+    db.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('creates an admin user with a bcrypt-hashed password and returns { status: "created", userId }', async () => {
+    const result = await seedAdmin(db, {
+      name: 'Admin User',
+      email: 'admin@example.com',
+      password: 'AdminPassword123!',
+    });
+
+    const savedUser = db
+      .prepare('SELECT id, name, email, role, password_hash FROM users WHERE email = ?')
+      .get('admin@example.com') as UserRow | undefined;
+
+    expect(savedUser).toBeDefined();
+    expect(savedUser?.name).toBe('Admin User');
+    expect(savedUser?.email).toBe('admin@example.com');
+    expect(savedUser?.role).toBe('admin');
+    expect(savedUser?.password_hash).not.toBe('AdminPassword123!');
+    expect(await bcrypt.compare('AdminPassword123!', savedUser!.password_hash)).toBe(true);
+
+    expect(result).toEqual({
+      status: 'created',
+      userId: savedUser!.id,
+    });
+  });
+});
