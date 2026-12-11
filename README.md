@@ -146,10 +146,33 @@ Latest verified totals:
 
 ---
 
-## Screenshots & Prompt History
+## Screenshots
 
-- **Screenshots:** End-to-end screenshots of the live customer and admin flows should be captured during local verification and stored under `screenshots/` before final submission.
-- **AI Chat History:** Complete, unedited AI session exports belong in `prompts/` at the repository root once all active AI sessions have concluded.
+End-to-end walkthrough captures of the customer and admin flows running against the local backend and SQLite database:
+
+### Authentication Screen
+![EventPass Authentication Screen](screenshots/01-auth-screen.png)
+
+### Customer Events Search & Filtering
+![Filtered Events Search Results](screenshots/02-events-search.png)
+
+### Ticket Booking & Updated Seat Count
+![Booking Confirmation and Updated Seats](screenshots/03-booking-confirmation.png)
+
+### My Bookings (Confirmed & Cancelled)
+![My Bookings Confirmed and Cancelled](screenshots/04-my-bookings.png)
+
+### Admin Event Management & Seat Inventory
+![Admin Event Management](screenshots/05-admin-management.png)
+
+### Admin Inline Delete Confirmation
+![Admin Delete Confirmation](screenshots/06-admin-delete-confirmation.png)
+
+---
+
+## Prompt History
+
+Complete, unedited AI session exports belong in `prompts/` at the repository root once all active AI sessions have concluded.
 
 ---
 
