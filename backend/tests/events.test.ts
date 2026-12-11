@@ -471,5 +471,79 @@ describe('Events API', () => {
         ],
       });
     });
+
+    it('returns 200 with only upcoming events within the requested startDate and endDate range', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 1, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const dayMs = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const earlyDateTime = new Date(now + dayMs).toISOString();
+      const inRangeDateTime = new Date(now + 3 * dayMs).toISOString();
+      const lateDateTime = new Date(now + 7 * dayMs).toISOString();
+
+      const insertEvent = db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      insertEvent.run(
+        'EVT-EARLY',
+        'Early Concert',
+        'Small Club',
+        'concert',
+        earlyDateTime,
+        40,
+        50
+      );
+
+      const inRangeInsert = insertEvent.run(
+        'EVT-IN-RANGE',
+        'Midweek Conference',
+        'City Hall',
+        'conference',
+        inRangeDateTime,
+        75,
+        150
+      );
+
+      insertEvent.run(
+        'EVT-LATE',
+        'Next Week Match',
+        'Main Stadium',
+        'sports',
+        lateDateTime,
+        90,
+        200
+      );
+
+      const startDate = new Date(now + 2 * dayMs).toISOString();
+      const endDate = new Date(now + 5 * dayMs).toISOString();
+
+      const response = await request(app)
+        .get(
+          `/api/events/search?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`
+        )
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        events: [
+          {
+            id: Number(inRangeInsert.lastInsertRowid),
+            eventCode: 'EVT-IN-RANGE',
+            name: 'Midweek Conference',
+            venue: 'City Hall',
+            category: 'conference',
+            dateTime: inRangeDateTime,
+            ticketPrice: 75,
+            seatsAvailable: 150,
+          },
+        ],
+      });
+    });
   });
 });
