@@ -155,5 +155,36 @@ describe('Auth API', () => {
       expect(loginResponse.body.user).not.toHaveProperty('passwordHash');
       expect(loginResponse.body.user).not.toHaveProperty('password_hash');
     });
+
+    it('returns 401 with a generic error and no token or user for wrong password or unknown email', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+
+      const registerResponse = await request(app).post('/api/auth/register').send({
+        name: 'Alice',
+        email: 'alice@example.com',
+        password: 'Password123!',
+      });
+      expect(registerResponse.status).toBe(201);
+
+      const wrongPasswordResponse = await request(app).post('/api/auth/login').send({
+        email: 'alice@example.com',
+        password: 'WrongPassword!',
+      });
+
+      expect(wrongPasswordResponse.status).toBe(401);
+      expect(wrongPasswordResponse.body).toEqual({ error: 'Invalid email or password' });
+      expect(wrongPasswordResponse.body).not.toHaveProperty('token');
+      expect(wrongPasswordResponse.body).not.toHaveProperty('user');
+
+      const unknownEmailResponse = await request(app).post('/api/auth/login').send({
+        email: 'unknown@example.com',
+        password: 'Password123!',
+      });
+
+      expect(unknownEmailResponse.status).toBe(401);
+      expect(unknownEmailResponse.body).toEqual({ error: 'Invalid email or password' });
+      expect(unknownEmailResponse.body).not.toHaveProperty('token');
+      expect(unknownEmailResponse.body).not.toHaveProperty('user');
+    });
   });
 });
