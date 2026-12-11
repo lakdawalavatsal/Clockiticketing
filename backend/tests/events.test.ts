@@ -165,4 +165,72 @@ describe('POST /api/events', () => {
       .get('EVT-101') as { count: number };
     expect(row.count).toBe(1);
   });
+
+  it('returns 400 and does not insert an event when required fields are missing or have the wrong type', async () => {
+    const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+    const adminToken = jwt.sign({ userId: 1, role: 'admin' }, TEST_JWT_SECRET, {
+      expiresIn: '1h',
+    });
+
+    const invalidPayloads: unknown[] = [
+      {},
+      {
+        eventCode: 'EVT-101',
+        venue: 'City Hall',
+        category: 'conference',
+        dateTime: '2027-06-15T10:00:00.000Z',
+        ticketPrice: 50,
+        seatsAvailable: 100,
+      },
+      {
+        eventCode: '   ',
+        name: 'Tech Conference',
+        venue: 'City Hall',
+        category: 'conference',
+        dateTime: '2027-06-15T10:00:00.000Z',
+        ticketPrice: 50,
+        seatsAvailable: 100,
+      },
+      {
+        eventCode: 'EVT-101',
+        name: 'Tech Conference',
+        venue: 'City Hall',
+        category: 'conference',
+        dateTime: '2027-06-15T10:00:00.000Z',
+        ticketPrice: '50',
+        seatsAvailable: 100,
+      },
+      {
+        eventCode: 'EVT-101',
+        name: 'Tech Conference',
+        venue: 'City Hall',
+        category: 'conference',
+        dateTime: '2027-06-15T10:00:00.000Z',
+        ticketPrice: 50,
+        seatsAvailable: '100',
+      },
+      {
+        eventCode: 'EVT-101',
+        name: 'Tech Conference',
+        venue: 'City Hall',
+        category: 'conference',
+        dateTime: '2027-06-15T10:00:00.000Z',
+        ticketPrice: 50,
+        seatsAvailable: 10.5,
+      },
+    ];
+
+    for (const payload of invalidPayloads) {
+      const response = await request(app)
+        .post('/api/events')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send(payload as Record<string, unknown>);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Invalid or missing event fields' });
+    }
+
+    const row = db.prepare('SELECT COUNT(*) AS count FROM events').get() as { count: number };
+    expect(row.count).toBe(0);
+  });
 });
