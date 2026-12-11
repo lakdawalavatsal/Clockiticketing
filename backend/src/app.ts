@@ -80,17 +80,21 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
       throw new Error('JWT secret is required');
     }
 
-    const { email, password } = (req.body ?? {}) as {
-      email: string;
-      password: string;
-    };
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const { email, password } = body;
+
+    if (!isNonEmptyString(email) || !isNonEmptyString(password)) {
+      res.status(401).json({ error: 'Invalid email or password' });
+      return;
+    }
 
     const user = db
       .prepare('SELECT id, name, email, password_hash, role FROM users WHERE email = ?')
       .get(email) as UserRow | undefined;
 
     if (!user || !(await bcrypt.compare(password, user.password_hash))) {
-      throw new Error('Authentication failed');
+      res.status(401).json({ error: 'Invalid email or password' });
+      return;
     }
 
     const token = jwt.sign({ userId: user.id, role: user.role }, options.jwtSecret, {
