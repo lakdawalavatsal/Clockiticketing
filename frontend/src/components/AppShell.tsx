@@ -1,18 +1,16 @@
 import { useState } from 'react';
 import type { User } from '../types/api';
+import { EventsSection } from './EventsSection';
 
 type ActiveTab = 'events' | 'bookings' | 'admin';
 
 interface AppShellProps {
   user: User;
+  token: string;
   onLogout: () => void;
 }
 
-const SECTION_DESCRIPTIONS: Record<ActiveTab, { title: string; subtitle: string }> = {
-  events: {
-    title: 'Upcoming Events',
-    subtitle: 'Event browsing, filtering, and ticket booking will appear here in the next milestones.',
-  },
+const SECTION_DESCRIPTIONS: Record<Exclude<ActiveTab, 'events'>, { title: string; subtitle: string }> = {
   bookings: {
     title: 'My Bookings',
     subtitle: 'Your booked tickets and cancellation options will appear here in Milestone 3.',
@@ -23,7 +21,7 @@ const SECTION_DESCRIPTIONS: Record<ActiveTab, { title: string; subtitle: string 
   },
 };
 
-export function AppShell({ user, onLogout }: AppShellProps) {
+export function AppShell({ user, token, onLogout }: AppShellProps) {
   const [activeTab, setActiveTab] = useState<ActiveTab>('events');
 
   const navItems: Array<{ id: ActiveTab; label: string }> = [
@@ -31,8 +29,6 @@ export function AppShell({ user, onLogout }: AppShellProps) {
     { id: 'bookings', label: 'My Bookings' },
     ...(user.role === 'admin' ? [{ id: 'admin' as const, label: 'Admin' }] : []),
   ];
-
-  const currentSection = SECTION_DESCRIPTIONS[activeTab];
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -92,10 +88,18 @@ export function AppShell({ user, onLogout }: AppShellProps) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <h1 className="text-2xl font-bold text-slate-900">{currentSection.title}</h1>
-          <p className="mt-2 text-sm text-slate-600">{currentSection.subtitle}</p>
-        </div>
+        {activeTab === 'events' ? (
+          <EventsSection token={token} />
+        ) : (
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+            <h1 className="text-2xl font-bold text-slate-900">
+              {SECTION_DESCRIPTIONS[activeTab].title}
+            </h1>
+            <p className="mt-2 text-sm text-slate-600">
+              {SECTION_DESCRIPTIONS[activeTab].subtitle}
+            </p>
+          </div>
+        )}
       </main>
     </div>
   );

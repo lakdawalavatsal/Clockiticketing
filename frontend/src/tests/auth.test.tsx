@@ -41,7 +41,8 @@ describe('Frontend Auth Flow', () => {
           },
           200
         )
-      );
+      )
+      .mockResolvedValueOnce(jsonResponse({ events: [] }, 200));
     vi.stubGlobal('fetch', fetchMock);
 
     const user = userEvent.setup();
@@ -160,6 +161,8 @@ describe('Frontend Auth Flow', () => {
   });
 
   it('shows Admin navigation for signed-in admins, restores persisted sessions, and clears on logout', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ events: [] }, 200)));
+
     window.localStorage.setItem(
       AUTH_STORAGE_KEY,
       JSON.stringify({

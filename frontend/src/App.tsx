@@ -3,13 +3,13 @@ import { AuthPage } from './components/AuthPage';
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 function AppContent() {
-  const { user, setAuthenticatedSession, logout } = useAuth();
+  const { user, token, setAuthenticatedSession, logout } = useAuth();
 
-  if (!user) {
+  if (!user || !token) {
     return <AuthPage onAuthenticated={setAuthenticatedSession} />;
   }
 
-  return <AppShell user={user} onLogout={logout} />;
+  return <AppShell user={user} token={token} onLogout={logout} />;
 }
 
 export function App() {

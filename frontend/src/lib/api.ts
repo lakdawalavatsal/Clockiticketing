@@ -1,5 +1,7 @@
 import type {
   AuthSession,
+  EventSearchFilters,
+  EventsResponse,
   LoginInput,
   RegisterInput,
   RegisterResponse,
@@ -76,4 +78,35 @@ export function loginUser(input: LoginInput): Promise<AuthSession> {
     method: 'POST',
     body: input,
   });
+}
+
+export function fetchUpcomingEvents(token: string): Promise<EventsResponse> {
+  return requestJson<EventsResponse>('/api/events', { token });
+}
+
+export function searchEvents(
+  token: string,
+  filters: EventSearchFilters
+): Promise<EventsResponse> {
+  const params = new URLSearchParams();
+  const entries: Array<[keyof EventSearchFilters, string | undefined]> = [
+    ['name', filters.name],
+    ['venue', filters.venue],
+    ['category', filters.category],
+    ['startDate', filters.startDate],
+    ['endDate', filters.endDate],
+    ['minPrice', filters.minPrice],
+    ['maxPrice', filters.maxPrice],
+  ];
+
+  for (const [key, rawValue] of entries) {
+    const trimmed = rawValue?.trim();
+    if (trimmed) {
+      params.set(key, trimmed);
+    }
+  }
+
+  const queryString = params.toString();
+  const path = queryString ? `/api/events/search?${queryString}` : '/api/events';
+  return requestJson<EventsResponse>(path, { token });
 }
