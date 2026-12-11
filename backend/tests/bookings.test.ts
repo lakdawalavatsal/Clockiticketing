@@ -470,5 +470,14 @@ describe('Bookings API', () => {
         .get() as { count: number };
       expect(totalBookings.count).toBe(3);
     });
+
+    it('returns 401 with { error: "Authentication required" } when requesting without a token', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+
+      const response = await request(app).get('/api/bookings/me');
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: 'Authentication required' });
+    });
   });
 });

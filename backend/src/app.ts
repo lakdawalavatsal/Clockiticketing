@@ -64,6 +64,32 @@ function toBookingResponse(row: BookingRow) {
   };
 }
 
+interface BookingWithEventRow extends BookingRow {
+  event_code: string;
+  event_name: string;
+  event_venue: string;
+  event_category: string;
+  event_date_time: string;
+  event_ticket_price: number;
+  event_seats_available: number;
+}
+
+function toBookingWithEventResponse(row: BookingWithEventRow) {
+  return {
+    ...toBookingResponse(row),
+    event: toEventResponse({
+      id: row.event_id,
+      event_code: row.event_code,
+      name: row.event_name,
+      venue: row.event_venue,
+      category: row.event_category,
+      date_time: row.event_date_time,
+      ticket_price: row.event_ticket_price,
+      seats_available: row.event_seats_available,
+    }),
+  };
+}
+
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
@@ -529,6 +555,38 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
     res.status(201).json({
       booking: toBookingResponse(outcome.booking),
       event: toEventResponse(outcome.event),
+    });
+  });
+
+  app.get('/api/bookings/me', authenticate, (req, res) => {
+    const userId = req.user!.userId;
+    const rows = db
+      .prepare(
+        `SELECT
+           b.id,
+           b.user_id,
+           b.event_id,
+           b.tickets,
+           b.unit_price,
+           b.total_price,
+           b.status,
+           b.booked_at,
+           e.event_code AS event_code,
+           e.name AS event_name,
+           e.venue AS event_venue,
+           e.category AS event_category,
+           e.date_time AS event_date_time,
+           e.ticket_price AS event_ticket_price,
+           e.seats_available AS event_seats_available
+         FROM bookings b
+         INNER JOIN events e ON e.id = b.event_id
+         WHERE b.user_id = ?
+         ORDER BY b.booked_at DESC, b.id DESC`
+      )
+      .all(userId) as BookingWithEventRow[];
+
+    res.status(200).json({
+      bookings: rows.map(toBookingWithEventResponse),
     });
   });
 
