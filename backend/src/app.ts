@@ -1,6 +1,19 @@
 import bcrypt from 'bcryptjs';
 import express, { type Express } from 'express';
+import jwt from 'jsonwebtoken';
 import type Database from 'better-sqlite3';
+
+export interface AppOptions {
+  jwtSecret?: string;
+}
+
+interface UserRow {
+  id: number;
+  name: string;
+  email: string;
+  password_hash: string;
+  role: string;
+}
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
@@ -19,7 +32,7 @@ function isUniqueConstraintError(error: unknown): boolean {
  * Creates the Express application without starting a listening socket,
  * allowing tests to invoke routes directly via Supertest.
  */
-export function createApp(db: Database.Database): Express {
+export function createApp(db: Database.Database, options: AppOptions = {}): Express {
   const app = express();
   app.use(express.json());
 
@@ -60,6 +73,39 @@ export function createApp(db: Database.Database): Express {
       }
       throw error;
     }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    if (!options.jwtSecret) {
+      throw new Error('JWT secret is required');
+    }
+
+    const { email, password } = (req.body ?? {}) as {
+      email: string;
+      password: string;
+    };
+
+    const user = db
+      .prepare('SELECT id, name, email, password_hash, role FROM users WHERE email = ?')
+      .get(email) as UserRow | undefined;
+
+    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+      throw new Error('Authentication failed');
+    }
+
+    const token = jwt.sign({ userId: user.id, role: user.role }, options.jwtSecret, {
+      expiresIn: '24h',
+    });
+
+    res.status(200).json({
+      token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      },
+    });
   });
 
   return app;
