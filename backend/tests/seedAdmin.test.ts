@@ -58,4 +58,29 @@ describe('seedAdmin', () => {
       userId: savedUser!.id,
     });
   });
+
+  it('returns { status: "already_exists", userId } and keeps one row when called twice with the same email', async () => {
+    const firstResult = await seedAdmin(db, {
+      name: 'Admin User',
+      email: 'admin@example.com',
+      password: 'AdminPassword123!',
+    });
+    expect(firstResult.status).toBe('created');
+
+    const secondResult = await seedAdmin(db, {
+      name: 'Admin User',
+      email: 'admin@example.com',
+      password: 'AdminPassword123!',
+    });
+
+    expect(secondResult).toEqual({
+      status: 'already_exists',
+      userId: firstResult.userId,
+    });
+
+    const row = db
+      .prepare('SELECT COUNT(*) AS count FROM users WHERE email = ?')
+      .get('admin@example.com') as { count: number };
+    expect(row.count).toBe(1);
+  });
 });
