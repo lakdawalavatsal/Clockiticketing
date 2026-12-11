@@ -20,6 +20,14 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
 }
 
+function isNonNegativeFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
 function isUniqueConstraintError(error: unknown): boolean {
   return (
     typeof error === 'object' &&
@@ -120,6 +128,7 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
   });
 
   app.post('/api/events', authenticate, requireAdmin, (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
     const {
       eventCode,
       name,
@@ -128,15 +137,20 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
       dateTime,
       ticketPrice,
       seatsAvailable,
-    } = (req.body ?? {}) as {
-      eventCode: string;
-      name: string;
-      venue: string;
-      category: string;
-      dateTime: string;
-      ticketPrice: number;
-      seatsAvailable: number;
-    };
+    } = body;
+
+    if (
+      !isNonEmptyString(eventCode) ||
+      !isNonEmptyString(name) ||
+      !isNonEmptyString(venue) ||
+      !isNonEmptyString(category) ||
+      !isNonEmptyString(dateTime) ||
+      !isNonNegativeFiniteNumber(ticketPrice) ||
+      !isNonNegativeInteger(seatsAvailable)
+    ) {
+      res.status(400).json({ error: 'Invalid or missing event fields' });
+      return;
+    }
 
     try {
       const result = db
