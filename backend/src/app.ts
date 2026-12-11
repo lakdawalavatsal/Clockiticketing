@@ -1,7 +1,8 @@
 import bcrypt from 'bcryptjs';
-import express, { type Express } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import jwt from 'jsonwebtoken';
 import type Database from 'better-sqlite3';
+import { requireAdmin, requireAuth } from './middleware/auth';
 
 export interface AppOptions {
   jwtSecret?: string;
@@ -35,6 +36,12 @@ function isUniqueConstraintError(error: unknown): boolean {
 export function createApp(db: Database.Database, options: AppOptions = {}): Express {
   const app = express();
   app.use(express.json());
+
+  const authenticate = options.jwtSecret
+    ? requireAuth(options.jwtSecret)
+    : (_req: Request, _res: Response, next: NextFunction) => {
+        next(new Error('JWT secret is required'));
+      };
 
   app.get('/api/health', (_req, res) => {
     db.prepare('SELECT 1').get();
@@ -110,6 +117,55 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
         role: user.role,
       },
     });
+  });
+
+  app.post('/api/events', authenticate, requireAdmin, (req, res) => {
+    const {
+      eventCode,
+      name,
+      venue,
+      category,
+      dateTime,
+      ticketPrice,
+      seatsAvailable,
+    } = (req.body ?? {}) as {
+      eventCode: string;
+      name: string;
+      venue: string;
+      category: string;
+      dateTime: string;
+      ticketPrice: number;
+      seatsAvailable: number;
+    };
+
+    try {
+      const result = db
+        .prepare(
+          `INSERT INTO events (
+            event_code, name, venue, category, date_time, ticket_price, seats_available
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(eventCode, name, venue, category, dateTime, ticketPrice, seatsAvailable);
+
+      res.status(201).json({
+        event: {
+          id: Number(result.lastInsertRowid),
+          eventCode,
+          name,
+          venue,
+          category,
+          dateTime,
+          ticketPrice,
+          seatsAvailable,
+        },
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        res.status(409).json({ error: 'Event code already exists' });
+        return;
+      }
+      throw error;
+    }
   });
 
   return app;

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type Database from 'better-sqlite3';
 import { createApp } from '../src/app';
 import { createDatabase } from '../src/db';
@@ -30,6 +30,10 @@ describe('POST /api/events', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ticket-booking-events-test-'));
     const testDbPath = path.join(tempDir, 'test.sqlite');
     db = createDatabase(testDbPath);
+  });
+
+  beforeEach(() => {
+    db.exec('DELETE FROM events');
   });
 
   afterAll(() => {

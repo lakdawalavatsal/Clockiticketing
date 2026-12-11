@@ -25,6 +25,18 @@ export function createDatabase(dbPath: string): Database.Database {
       role TEXT NOT NULL DEFAULT 'user',
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      venue TEXT NOT NULL,
+      category TEXT NOT NULL,
+      date_time TEXT NOT NULL,
+      ticket_price REAL NOT NULL,
+      seats_available INTEGER NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   return db;
