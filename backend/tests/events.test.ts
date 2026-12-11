@@ -302,4 +302,62 @@ describe('Events API', () => {
       expect(response.body).toEqual({ error: 'Authentication required' });
     });
   });
+
+  describe('GET /api/events/search', () => {
+    it('returns 200 with only matching upcoming events when filtering by category', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 1, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const concertDateTime = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      const sportsDateTime = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+
+      const insertEvent = db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      const concertInsert = insertEvent.run(
+        'EVT-CONCERT',
+        'Summer Rock Concert',
+        'Main Arena',
+        'concert',
+        concertDateTime,
+        75,
+        150
+      );
+
+      insertEvent.run(
+        'EVT-SPORTS',
+        'City Derby',
+        'National Stadium',
+        'sports',
+        sportsDateTime,
+        60,
+        300
+      );
+
+      const response = await request(app)
+        .get('/api/events/search?category=concert')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        events: [
+          {
+            id: Number(concertInsert.lastInsertRowid),
+            eventCode: 'EVT-CONCERT',
+            name: 'Summer Rock Concert',
+            venue: 'Main Arena',
+            category: 'concert',
+            dateTime: concertDateTime,
+            ticketPrice: 75,
+            seatsAvailable: 150,
+          },
+        ],
+      });
+    });
+  });
 });
