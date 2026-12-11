@@ -125,6 +125,60 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
+interface ValidEventInput {
+  eventCode: string;
+  name: string;
+  venue: string;
+  category: string;
+  dateTime: string;
+  ticketPrice: number;
+  seatsAvailable: number;
+}
+
+function parseEventInput(rawBody: unknown): ValidEventInput | null {
+  const body = (rawBody ?? {}) as Record<string, unknown>;
+  const {
+    eventCode,
+    name,
+    venue,
+    category,
+    dateTime,
+    ticketPrice,
+    seatsAvailable,
+  } = body;
+
+  if (
+    !isNonEmptyString(eventCode) ||
+    !isNonEmptyString(name) ||
+    !isNonEmptyString(venue) ||
+    !isNonEmptyString(category) ||
+    !isNonEmptyString(dateTime) ||
+    !isNonNegativeFiniteNumber(ticketPrice) ||
+    !isNonNegativeInteger(seatsAvailable)
+  ) {
+    return null;
+  }
+
+  return {
+    eventCode,
+    name,
+    venue,
+    category,
+    dateTime,
+    ticketPrice,
+    seatsAvailable,
+  };
+}
+
+function parsePositiveIntegerId(rawId: unknown): number | null {
+  if (typeof rawId !== 'string' || !/^[1-9]\d*$/.test(rawId)) {
+    return null;
+  }
+
+  const parsed = Number(rawId);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
 function isUniqueConstraintError(error: unknown): boolean {
   return (
     typeof error === 'object' &&
@@ -225,26 +279,8 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
   });
 
   app.post('/api/events', authenticate, requireAdmin, (req, res) => {
-    const body = (req.body ?? {}) as Record<string, unknown>;
-    const {
-      eventCode,
-      name,
-      venue,
-      category,
-      dateTime,
-      ticketPrice,
-      seatsAvailable,
-    } = body;
-
-    if (
-      !isNonEmptyString(eventCode) ||
-      !isNonEmptyString(name) ||
-      !isNonEmptyString(venue) ||
-      !isNonEmptyString(category) ||
-      !isNonEmptyString(dateTime) ||
-      !isNonNegativeFiniteNumber(ticketPrice) ||
-      !isNonNegativeInteger(seatsAvailable)
-    ) {
+    const input = parseEventInput(req.body);
+    if (input === null) {
       res.status(400).json({ error: 'Invalid or missing event fields' });
       return;
     }
@@ -256,18 +292,71 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
             event_code, name, venue, category, date_time, ticket_price, seats_available
           ) VALUES (?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(eventCode, name, venue, category, dateTime, ticketPrice, seatsAvailable);
+        .run(
+          input.eventCode,
+          input.name,
+          input.venue,
+          input.category,
+          input.dateTime,
+          input.ticketPrice,
+          input.seatsAvailable
+        );
 
       res.status(201).json({
         event: {
           id: Number(result.lastInsertRowid),
-          eventCode,
-          name,
-          venue,
-          category,
-          dateTime,
-          ticketPrice,
-          seatsAvailable,
+          ...input,
+        },
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        res.status(409).json({ error: 'Event code already exists' });
+        return;
+      }
+      throw error;
+    }
+  });
+
+  app.put('/api/events/:id', authenticate, requireAdmin, (req, res) => {
+    const eventId = parsePositiveIntegerId(req.params.id);
+    if (eventId === null) {
+      res.status(400).json({ error: 'Invalid event ID' });
+      return;
+    }
+
+    const input = parseEventInput(req.body);
+    if (input === null) {
+      res.status(400).json({ error: 'Invalid or missing event fields' });
+      return;
+    }
+
+    try {
+      const result = db
+        .prepare(
+          `UPDATE events
+           SET event_code = ?, name = ?, venue = ?, category = ?, date_time = ?, ticket_price = ?, seats_available = ?
+           WHERE id = ?`
+        )
+        .run(
+          input.eventCode,
+          input.name,
+          input.venue,
+          input.category,
+          input.dateTime,
+          input.ticketPrice,
+          input.seatsAvailable,
+          eventId
+        );
+
+      if (result.changes === 0) {
+        res.status(404).json({ error: 'Event not found' });
+        return;
+      }
+
+      res.status(200).json({
+        event: {
+          id: eventId,
+          ...input,
         },
       });
     } catch (error) {
