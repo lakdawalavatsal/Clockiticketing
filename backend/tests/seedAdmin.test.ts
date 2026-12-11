@@ -83,4 +83,29 @@ describe('seedAdmin', () => {
       .get('admin@example.com') as { count: number };
     expect(row.count).toBe(1);
   });
+
+  it('throws a clear error and does not promote or duplicate an existing regular user', async () => {
+    const passwordHash = await bcrypt.hash('UserPassword123!', 10);
+    db.prepare('INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)').run(
+      'Alice',
+      'alice@example.com',
+      passwordHash,
+      'user'
+    );
+
+    await expect(
+      seedAdmin(db, {
+        name: 'Alice',
+        email: 'alice@example.com',
+        password: 'AdminPassword123!',
+      })
+    ).rejects.toThrow('Cannot seed admin: a non-admin user already exists with this email');
+
+    const rows = db
+      .prepare('SELECT id, role FROM users WHERE email = ?')
+      .all('alice@example.com') as Array<{ id: number; role: string }>;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.role).toBe('user');
+  });
 });
