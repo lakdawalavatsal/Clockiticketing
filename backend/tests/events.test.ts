@@ -545,5 +545,74 @@ describe('Events API', () => {
         ],
       });
     });
+
+    it('returns 200 with only upcoming events within the inclusive minPrice and maxPrice range', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 1, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const dayMs = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+      const cheapDateTime = new Date(now + dayMs).toISOString();
+      const midPriceDateTime = new Date(now + 2 * dayMs).toISOString();
+      const expensiveDateTime = new Date(now + 3 * dayMs).toISOString();
+
+      const insertEvent = db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      insertEvent.run(
+        'EVT-CHEAP',
+        'Indie Acoustic Set',
+        'Small Club',
+        'concert',
+        cheapDateTime,
+        25,
+        60
+      );
+
+      const midPriceInsert = insertEvent.run(
+        'EVT-MID-PRICE',
+        'City Jazz Night',
+        'Blue Note Hall',
+        'concert',
+        midPriceDateTime,
+        60,
+        120
+      );
+
+      insertEvent.run(
+        'EVT-EXPENSIVE',
+        'VIP Gala Show',
+        'Grand Theater',
+        'theatre',
+        expensiveDateTime,
+        150,
+        40
+      );
+
+      const response = await request(app)
+        .get('/api/events/search?minPrice=50&maxPrice=100')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        events: [
+          {
+            id: Number(midPriceInsert.lastInsertRowid),
+            eventCode: 'EVT-MID-PRICE',
+            name: 'City Jazz Night',
+            venue: 'Blue Note Hall',
+            category: 'concert',
+            dateTime: midPriceDateTime,
+            ticketPrice: 60,
+            seatsAvailable: 120,
+          },
+        ],
+      });
+    });
   });
 });
