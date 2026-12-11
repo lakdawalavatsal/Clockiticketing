@@ -21,7 +21,7 @@ interface EventRow {
   seats_available: number;
 }
 
-describe('POST /api/events', () => {
+describe('Events API', () => {
   let tempDir: string;
   let db: Database.Database;
 
@@ -40,6 +40,8 @@ describe('POST /api/events', () => {
     db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
+
+  describe('POST /api/events', () => {
 
   it('returns 401 with { error: "Authentication required" } when posting without a token', async () => {
     const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
@@ -232,5 +234,72 @@ describe('POST /api/events', () => {
 
     const row = db.prepare('SELECT COUNT(*) AS count FROM events').get() as { count: number };
     expect(row.count).toBe(0);
+  });
+  });
+
+  describe('GET /api/events', () => {
+    it('returns 200 with only upcoming events when an authenticated user requests GET /api/events', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const userToken = jwt.sign({ userId: 1, role: 'user' }, TEST_JWT_SECRET, {
+        expiresIn: '1h',
+      });
+
+      const pastDateTime = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const futureDateTime = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+      const insertEvent = db.prepare(
+        `INSERT INTO events (
+          event_code, name, venue, category, date_time, ticket_price, seats_available
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      );
+
+      insertEvent.run(
+        'EVT-PAST',
+        'Past Show',
+        'Old Hall',
+        'theatre',
+        pastDateTime,
+        40,
+        50
+      );
+
+      const futureInsert = insertEvent.run(
+        'EVT-FUTURE',
+        'Upcoming Concert',
+        'Main Arena',
+        'concert',
+        futureDateTime,
+        75,
+        150
+      );
+
+      const response = await request(app)
+        .get('/api/events')
+        .set('Authorization', `Bearer ${userToken}`);
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({
+        events: [
+          {
+            id: Number(futureInsert.lastInsertRowid),
+            eventCode: 'EVT-FUTURE',
+            name: 'Upcoming Concert',
+            venue: 'Main Arena',
+            category: 'concert',
+            dateTime: futureDateTime,
+            ticketPrice: 75,
+            seatsAvailable: 150,
+          },
+        ],
+      });
+    });
+
+    it('returns 401 with { error: "Authentication required" } when requesting GET /api/events without a token', async () => {
+      const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+      const response = await request(app).get('/api/events');
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: 'Authentication required' });
+    });
   });
 });
