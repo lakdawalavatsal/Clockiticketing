@@ -119,4 +119,46 @@ describe('POST /api/events', () => {
       seats_available: 100,
     });
   });
+
+  it('returns 409 and does not create a second event when an admin posts a duplicate eventCode', async () => {
+    const app = createApp(db, { jwtSecret: TEST_JWT_SECRET });
+    const adminToken = jwt.sign({ userId: 1, role: 'admin' }, TEST_JWT_SECRET, {
+      expiresIn: '1h',
+    });
+
+    const firstResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'EVT-101',
+        name: 'Tech Conference',
+        venue: 'City Hall',
+        category: 'conference',
+        dateTime: '2027-06-15T10:00:00.000Z',
+        ticketPrice: 50,
+        seatsAvailable: 100,
+      });
+    expect(firstResponse.status).toBe(201);
+
+    const secondResponse = await request(app)
+      .post('/api/events')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        eventCode: 'EVT-101',
+        name: 'Music Festival',
+        venue: 'Main Arena',
+        category: 'concert',
+        dateTime: '2027-07-20T18:00:00.000Z',
+        ticketPrice: 75,
+        seatsAvailable: 200,
+      });
+
+    expect(secondResponse.status).toBe(409);
+    expect(secondResponse.body).toEqual({ error: 'Event code already exists' });
+
+    const row = db
+      .prepare('SELECT COUNT(*) AS count FROM events WHERE event_code = ?')
+      .get('EVT-101') as { count: number };
+    expect(row.count).toBe(1);
+  });
 });
