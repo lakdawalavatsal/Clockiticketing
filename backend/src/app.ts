@@ -225,7 +225,9 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
   app.get('/api/events/search', authenticate, (req, res) => {
     const nowIso = new Date().toISOString();
     const rawCategory = req.query.category;
+    const rawName = req.query.name;
     const category = isNonEmptyString(rawCategory) ? rawCategory.trim() : undefined;
+    const name = isNonEmptyString(rawName) ? rawName.trim() : undefined;
 
     const conditions = ['date_time > ?'];
     const params: unknown[] = [nowIso];
@@ -233,6 +235,12 @@ export function createApp(db: Database.Database, options: AppOptions = {}): Expr
     if (category !== undefined) {
       conditions.push('LOWER(category) = LOWER(?)');
       params.push(category);
+    }
+
+    if (name !== undefined) {
+      const escapedName = name.replace(/[\\%_]/g, '\\$&');
+      conditions.push("LOWER(name) LIKE LOWER(?) ESCAPE '\\'");
+      params.push(`%${escapedName}%`);
     }
 
     const rows = db
