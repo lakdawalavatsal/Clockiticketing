@@ -48,6 +48,7 @@ describe('Frontend Auth Flow', () => {
     const user = userEvent.setup();
     render(<App />);
 
+    expect(screen.getByText('clockiticketing')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Register' }));
     await user.type(screen.getByLabelText('Full Name'), 'Alice Johnson');
     await user.type(screen.getByLabelText('Email'), 'alice@example.com');
@@ -120,6 +121,7 @@ describe('Frontend Auth Flow', () => {
     const user = userEvent.setup();
     render(<App />);
 
+    expect(screen.getByText('clockiticketing')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Register' }));
     await user.type(screen.getByLabelText('Full Name'), 'Bob Smith');
     await user.type(screen.getByLabelText('Email'), 'bob@example.com');
@@ -179,6 +181,7 @@ describe('Frontend Auth Flow', () => {
     const user = userEvent.setup();
     render(<App />);
 
+    expect(screen.getByText('clockiticketing')).toBeInTheDocument();
     expect(screen.getByText('Admin User')).toBeInTheDocument();
     expect(screen.getByText('admin')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Events' })).toBeInTheDocument();

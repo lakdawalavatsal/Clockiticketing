@@ -88,6 +88,7 @@ Edit `backend/.env` and set a local `JWT_SECRET` (do not commit `.env`):
 PORT=4000
 DATABASE_PATH=./data/dev.sqlite
 JWT_SECRET=your-local-development-secret
+CORS_ORIGIN=http://localhost:5173
 ```
 
 Start the backend development server (listens on `http://localhost:4000` by default):
@@ -126,6 +127,37 @@ npm run dev
 
 ---
 
+## Deploying to Render
+
+Deploy the backend and frontend as two separate Render services backed by a Render Persistent Disk for SQLite.
+
+### 1. Backend — Render Web Service
+- **Root Directory:** `backend`
+- **Build Command:** `npm install --include=dev && npm run build`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/api/health`
+- **Persistent Disk:** Attach a mounted disk (for example, mount path `/var/data`)
+- **Required Environment Variables:**
+  - `NODE_ENV` — `production`
+  - `JWT_SECRET` — strong random secret for signing JWTs
+  - `DATABASE_PATH` — SQLite file inside the persistent mount (for example, `/var/data/ticket-booking.sqlite`)
+  - `CORS_ORIGIN` — exact deployed frontend origin without trailing slash (for example, `https://<your-frontend>.onrender.com`)
+
+To create an admin account on the deployed database from the Render Web Service **Shell** (in `backend/`), set `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optional `ADMIN_NAME`, then run:
+
+```bash
+npm run seed:admin:prod
+```
+
+### 2. Frontend — Render Static Site
+- **Root Directory:** `frontend`
+- **Build Command:** `npm install --include=dev && npm run build`
+- **Publish Directory:** `dist`
+- **Required Environment Variables:**
+  - `VITE_API_BASE_URL` — deployed backend Web Service URL without trailing slash (for example, `https://<your-backend>.onrender.com`)
+
+---
+
 ## Tests & Builds
 
 Detailed command outputs and per-suite counts are recorded in [TEST_REPORT.md](./TEST_REPORT.md).
@@ -141,8 +173,8 @@ npm test
 ```
 
 Latest verified totals:
-- **Backend:** `6` test files passed, `49` tests passed (`tsc` build exited `0`).
-- **Frontend:** `4` test files passed, `17` tests passed (`tsc --noEmit && vite build` exited `0`).
+- **Backend:** `7` test files passed, `52` tests passed (`tsc` build exited `0`).
+- **Frontend:** `5` test files passed, `31` tests passed (`tsc --noEmit && vite build` exited `0`).
 
 ---
 
@@ -151,7 +183,7 @@ Latest verified totals:
 End-to-end walkthrough captures of the customer and admin flows running against the local backend and SQLite database:
 
 ### Authentication Screen
-![EventPass Authentication Screen](screenshots/01-auth-screen.png)
+![clockiticketing Authentication Screen](screenshots/01-auth-screen.png)
 
 ### Customer Events Search & Filtering
 ![Filtered Events Search Results](screenshots/02-events-search.png)
@@ -172,7 +204,7 @@ End-to-end walkthrough captures of the customer and admin flows running against 
 
 ## Prompt History
 
-Complete, unedited AI session exports belong in `prompts/` at the repository root once all active AI sessions have concluded.
+The main interactive Antigravity conversation export is archived in [antigravity-conversation.md](./prompts/antigravity-conversation.md) (five helper-agent subagent sessions could not be accessed from the agent sandbox and are not included).
 
 ---
 

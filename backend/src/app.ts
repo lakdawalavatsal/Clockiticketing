@@ -6,6 +6,7 @@ import { requireAdmin, requireAuth } from './middleware/auth';
 
 export interface AppOptions {
   jwtSecret?: string;
+  corsOrigins?: string[];
 }
 
 interface UserRow {
@@ -248,6 +249,40 @@ function isUniqueConstraintError(error: unknown): boolean {
  */
 export function createApp(db: Database.Database, options: AppOptions = {}): Express {
   const app = express();
+
+  const allowedOrigins = new Set(
+    (options.corsOrigins ?? [])
+      .map((origin) => origin.trim().replace(/\/+$/, ''))
+      .filter((origin) => origin.length > 0)
+  );
+
+  app.use((req, res, next) => {
+    const rawOrigin = req.headers.origin;
+    if (typeof rawOrigin !== 'string' || rawOrigin.trim().length === 0) {
+      next();
+      return;
+    }
+
+    const requestOrigin = rawOrigin.trim().replace(/\/+$/, '');
+    res.setHeader('Vary', 'Origin');
+
+    if (!allowedOrigins.has(requestOrigin)) {
+      res.status(403).json({ error: 'Origin not allowed' });
+      return;
+    }
+
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+
+    next();
+  });
+
   app.use(express.json());
 
   const authenticate = options.jwtSecret

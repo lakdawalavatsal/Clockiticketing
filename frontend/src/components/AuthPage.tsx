@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { loginUser, registerUser } from '../lib/api';
 import type { AuthSession } from '../types/api';
+import { BrandLogo } from './BrandLogo';
 
 type AuthMode = 'login' | 'register';
 
@@ -80,20 +81,19 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl ring-1 ring-slate-200/80">
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#FFF4F1] via-white to-slate-50 px-4 py-12">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200/90 bg-white p-8 shadow-xl">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-600 text-lg font-bold text-white shadow-sm">
-            EP
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">EventPass</h1>
+          <h1 className="mb-3 flex justify-center">
+            <BrandLogo size="lg" />
+          </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Book live concerts, conferences, sports, and theatre events.
+            Discover and book live concerts, conferences, sports, and theatre events.
           </p>
         </div>
 
         <div
-          className="mb-6 grid grid-cols-2 rounded-lg bg-slate-100 p-1"
+          className="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1"
           role="tablist"
           aria-label="Authentication mode"
         >
@@ -102,7 +102,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
             role="tab"
             aria-selected={mode === 'login'}
             onClick={() => switchMode('login')}
-            className={`rounded-md py-2 text-sm font-medium transition ${
+            className={`rounded-lg py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4351C] ${
               mode === 'login'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -115,7 +115,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
             role="tab"
             aria-selected={mode === 'register'}
             onClick={() => switchMode('register')}
-            className={`rounded-md py-2 text-sm font-medium transition ${
+            className={`rounded-lg py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4351C] ${
               mode === 'register'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
@@ -160,7 +160,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Alice Johnson"
-                className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
               />
             </div>
           )}
@@ -180,7 +180,7 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="alice@example.com"
-              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
             />
           </div>
 
@@ -199,14 +199,14 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
             />
           </div>
 
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl bg-[#D4351C] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#B82B15] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4351C] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting
               ? mode === 'login'

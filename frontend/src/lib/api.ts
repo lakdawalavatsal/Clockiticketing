@@ -12,7 +12,18 @@ import type {
   RegisterResponse,
 } from '../types/api';
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+export function normalizeApiBaseUrl(rawBaseUrl: string | undefined): string {
+  return (rawBaseUrl ?? '').trim().replace(/\/+$/, '');
+}
+
+export function buildApiUrl(
+  path: string,
+  rawBaseUrl: string | undefined = import.meta.env.VITE_API_BASE_URL
+): string {
+  const baseUrl = normalizeApiBaseUrl(rawBaseUrl);
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${baseUrl}${normalizedPath}`;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -40,7 +51,7 @@ async function requestJson<T>(path: string, options: RequestOptions = {}): Promi
     headers.Authorization = `Bearer ${options.token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await fetch(buildApiUrl(path), {
     method: options.method ?? 'GET',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

@@ -1,1 +1,30 @@
 @import "tailwindcss";
+
+@keyframes clocki-marquee-ltr {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+.clocki-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: clocki-marquee-ltr 32s linear infinite;
+  will-change: transform;
+}
+
+.clocki-marquee-viewport:hover .clocki-marquee-track,
+.clocki-marquee-viewport:focus-within .clocki-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clocki-marquee-track {
+    animation: none !important;
+    transform: none !important;
+    width: auto;
+  }
+}

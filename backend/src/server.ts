@@ -1,18 +1,21 @@
 import 'dotenv/config';
 import { createApp } from './app';
+import { loadServerConfig } from './config';
 import { createDatabase } from './db';
 
-const port = Number(process.env.PORT ?? 4000);
-const databasePath = process.env.DATABASE_PATH ?? './data/dev.sqlite';
-const jwtSecret = process.env.JWT_SECRET;
+const { port, databasePath, jwtSecret, corsOrigins } = loadServerConfig();
+const db = createDatabase(databasePath);
+const app = createApp(db, { jwtSecret, corsOrigins });
 
-if (!jwtSecret) {
-  throw new Error('JWT_SECRET environment variable is required');
+const server = app.listen(port, () => {
+  console.log(`Server listening on port ${port}`);
+});
+
+function shutdown(): void {
+  server.close(() => {
+    db.close();
+  });
 }
 
-const db = createDatabase(databasePath);
-const app = createApp(db, { jwtSecret });
-
-app.listen(port, () => {
-  console.log(`Server listening on http://localhost:${port}`);
-});
+process.once('SIGTERM', shutdown);
+process.once('SIGINT', shutdown);

@@ -252,4 +252,78 @@ describe('Admin event management', () => {
     );
     expect(screen.getByText('Event deleted.')).toBeInTheDocument();
   });
+
+  it('scrolls the Edit Event heading into view below the sticky header and respects prefers-reduced-motion', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ events: [SAMPLE_EVENT] }, 200))
+      .mockResolvedValueOnce(jsonResponse({ events: [SAMPLE_EVENT] }, 200));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const scrollIntoViewMock = vi.fn();
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const originalMatchMedia = window.matchMedia;
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewMock;
+
+    try {
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      const user = userEvent.setup();
+      const firstView = render(<AdminSection token="admin-token" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Tech Conference')).toBeInTheDocument();
+      });
+
+      const heading = screen.getByRole('heading', { name: 'Create Event' });
+      expect(heading).toHaveClass('scroll-mt-24');
+
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+      expect(screen.getByRole('heading', { name: 'Edit Event' })).toBeInTheDocument();
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({
+        behavior: 'smooth',
+        block: 'start',
+      });
+
+      firstView.unmount();
+      scrollIntoViewMock.mockClear();
+
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      render(<AdminSection token="admin-token" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Tech Conference')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({
+        behavior: 'auto',
+        block: 'start',
+      });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+      window.matchMedia = originalMatchMedia;
+    }
+  });
 });

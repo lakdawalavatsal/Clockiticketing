@@ -158,7 +158,7 @@ export function BookingsSection({ token }: BookingsSectionProps) {
                       >
                         {booking.status}
                       </span>
-                      <span className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-indigo-700">
+                      <span className="inline-flex items-center rounded-full bg-[#FEF1EE] px-2.5 py-0.5 text-xs font-semibold capitalize text-[#B82B15]">
                         {booking.event.category}
                       </span>
                       <span className="font-mono text-xs text-slate-500">

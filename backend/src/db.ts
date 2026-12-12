@@ -7,14 +7,17 @@ import Database from 'better-sqlite3';
  * Rejects ':memory:' paths so persistence requirements are always honored.
  */
 export function createDatabase(dbPath: string): Database.Database {
-  if (!dbPath || dbPath === ':memory:') {
+  const normalizedPath = typeof dbPath === 'string' ? dbPath.trim() : '';
+  if (!normalizedPath || normalizedPath === ':memory:') {
     throw new Error('A file-based SQLite path is required (in-memory databases are not allowed).');
   }
 
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+  fs.mkdirSync(path.dirname(normalizedPath), { recursive: true });
 
-  const db = new Database(dbPath);
+  const db = new Database(normalizedPath);
   db.pragma('foreign_keys = ON');
+  db.pragma('journal_mode = WAL');
+  db.pragma('busy_timeout = 5000');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (

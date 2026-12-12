@@ -64,6 +64,7 @@ export function AdminSection({ token }: AdminSectionProps) {
   const [listMessage, setListMessage] = useState<string | null>(null);
 
   const requestIdRef = useRef(0);
+  const formHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const loadEvents = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -184,6 +185,18 @@ export function AdminSection({ token }: AdminSectionProps) {
       ticketPrice: String(item.ticketPrice),
       seatsAvailable: String(item.seatsAvailable),
     });
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (typeof formHeadingRef.current?.scrollIntoView === 'function') {
+      formHeadingRef.current.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }
   }
 
   function cancelEditing(): void {
@@ -277,7 +290,11 @@ export function AdminSection({ token }: AdminSectionProps) {
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-5">
         <div className="mb-4 flex items-center justify-between gap-2">
           <div>
-            <h1 id="admin-heading" className="text-xl font-bold text-slate-900">
+            <h1
+              id="admin-heading"
+              ref={formHeadingRef}
+              className="scroll-mt-24 text-xl font-bold text-slate-900"
+            >
               {editingEventId === null ? 'Create Event' : 'Edit Event'}
             </h1>
             <p className="mt-1 text-xs text-slate-600">
@@ -328,7 +345,7 @@ export function AdminSection({ token }: AdminSectionProps) {
               value={formState.eventCode}
               onChange={(e) => updateField('eventCode', e.target.value)}
               placeholder="EVT-201"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
             />
           </div>
 
@@ -343,7 +360,7 @@ export function AdminSection({ token }: AdminSectionProps) {
               value={formState.name}
               onChange={(e) => updateField('name', e.target.value)}
               placeholder="Summer Music Festival"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
             />
           </div>
 
@@ -359,7 +376,7 @@ export function AdminSection({ token }: AdminSectionProps) {
                 value={formState.venue}
                 onChange={(e) => updateField('venue', e.target.value)}
                 placeholder="City Arena"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
               />
             </div>
 
@@ -374,7 +391,7 @@ export function AdminSection({ token }: AdminSectionProps) {
                 value={formState.category}
                 onChange={(e) => updateField('category', e.target.value)}
                 placeholder="concert"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
               />
             </div>
           </div>
@@ -389,7 +406,7 @@ export function AdminSection({ token }: AdminSectionProps) {
               type="datetime-local"
               value={formState.dateTime}
               onChange={(e) => updateField('dateTime', e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
             />
           </div>
 
@@ -407,7 +424,7 @@ export function AdminSection({ token }: AdminSectionProps) {
                 value={formState.ticketPrice}
                 onChange={(e) => updateField('ticketPrice', e.target.value)}
                 placeholder="75"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
               />
             </div>
 
@@ -424,7 +441,7 @@ export function AdminSection({ token }: AdminSectionProps) {
                 value={formState.seatsAvailable}
                 onChange={(e) => updateField('seatsAvailable', e.target.value)}
                 placeholder="150"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
               />
             </div>
           </div>
@@ -432,7 +449,7 @@ export function AdminSection({ token }: AdminSectionProps) {
           <button
             type="submit"
             disabled={isSaving}
-            className="w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+            className="w-full rounded-xl bg-[#D4351C] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#B82B15] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4351C] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSaving
               ? 'Saving...'
@@ -506,7 +523,7 @@ export function AdminSection({ token }: AdminSectionProps) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-indigo-700">
+                        <span className="rounded-full bg-[#FEF1EE] px-2.5 py-0.5 text-xs font-semibold capitalize text-[#B82B15]">
                           {item.category}
                         </span>
                         <span className="font-mono text-xs text-slate-500">
@@ -546,12 +563,12 @@ export function AdminSection({ token }: AdminSectionProps) {
                           setSeatInputs((prev) => ({ ...prev, [item.id]: e.target.value }))
                         }
                         disabled={isBusy}
-                        className="w-24 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                        className="w-24 rounded-xl border border-slate-300 px-3 py-1.5 text-sm text-slate-900 focus:border-[#D4351C] focus:outline-none focus:ring-2 focus:ring-[#D4351C]/20"
                       />
                       <button
                         type="submit"
                         disabled={isBusy}
-                        className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 disabled:opacity-60"
+                        className="rounded-xl border border-[#FAD4CC] bg-[#FEF1EE] px-3 py-1.5 text-xs font-semibold text-[#B82B15] transition hover:bg-[#FDE2DC] disabled:opacity-60"
                       >
                         Add Seats
                       </button>
